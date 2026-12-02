@@ -1,0 +1,17 @@
+import { Router } from "express";
+import { mountAuth } from "./admin/auth.js";
+import { mountDashboard } from "./admin/dashboard.js";
+import { mountCourses } from "./admin/courses.js";
+import { mountContent } from "./admin/content.js";
+import { mountEnrollments } from "./admin/enrollments.js";
+import { mountSettings } from "./admin/settings.js";
+import { mountMedia } from "./admin/media.js";
+const r = Router();
+mountAuth(r);
+mountDashboard(r);
+mountCourses(r);
+mountContent(r);
+mountEnrollments(r);
+mountSettings(r);
+mountMedia(r);
+export default r;

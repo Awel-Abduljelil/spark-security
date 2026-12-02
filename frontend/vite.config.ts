@@ -1,13 +1,17 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    proxy: {
-      "/api": process.env.VITE_BACKEND_URL ?? "http://localhost:3000",
-      "/media": process.env.VITE_BACKEND_URL ?? "http://localhost:3000",
-      "/legacy-admin": process.env.VITE_BACKEND_URL ?? "http://localhost:3000",
+export default defineConfig(({ mode }) => {
+  const { VITE_BACKEND_URL } = loadEnv(mode, process.cwd(), "");
+  const backendUrl = VITE_BACKEND_URL ?? "http://localhost:3000";
+  return {
+    plugins: [react()],
+    server: {
+      proxy: {
+        "/api": backendUrl,
+        "/media": backendUrl,
+        "/legacy-admin": backendUrl,
+      },
     },
-  },
+  };
 });

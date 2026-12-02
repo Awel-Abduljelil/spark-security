@@ -1,0 +1,166 @@
+import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
+
+export const admins = sqliteTable("admins", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  email: text("email").notNull().unique(),
+  passHash: text("pass_hash").notNull(),
+  totpSecret: text("totp_secret"),
+  totpOn: integer("totp_on").notNull().default(0),
+  createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+});
+export const sessions = sqliteTable("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  adminId: integer("admin_id")
+    .notNull()
+    .references(() => admins.id, { onDelete: "cascade" }),
+  expiresAt: integer("expires_at").notNull(),
+  ip: text("ip").notNull().default(""),
+  createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+});
+export const courses = sqliteTable("courses", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  slug: text("slug").notNull().unique(),
+  title: text("title").notNull(),
+  short: text("short"),
+  description: text("description"),
+  level: text("level").notNull().default("Beginner"),
+  duration: text("duration"),
+  format: text("format"),
+  instructor: text("instructor"),
+  schedule: text("schedule"),
+  cover: text("cover"),
+  price: integer("price").notNull().default(0),
+  discount: integer("discount"),
+  seats: integer("seats"),
+  deadline: text("deadline"),
+  enrollmentOpen: integer("enrollment_open").notNull().default(1),
+  status: text("status").notNull().default("draft"),
+  objectives: text("objectives").notNull().default("[]"),
+  topics: text("topics").notNull().default("[]"),
+  prereqs: text("prereqs").notNull().default("[]"),
+  audience: text("audience").notNull().default("[]"),
+  sort: integer("sort").notNull().default(0),
+  sessions: integer("sessions").notNull().default(0),
+  labs: integer("labs").notNull().default(0),
+  tag: text("tag"),
+  skills: text("skills").notNull().default("[]"),
+  contentJson: text("content_json").notNull().default("{}"),
+  language: text("language").notNull().default("en"),
+  cohortsPerYear: integer("cohorts_per_year"),
+  createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+  updatedAt: integer("updated_at").notNull().$defaultFn(() => Date.now()),
+});
+export const mentors = sqliteTable("mentors", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  role: text("role"),
+  bio: text("bio"),
+  specialties: text("specialties").notNull().default("[]"),
+  achievements: text("achievements").notNull().default("[]"),
+  photo: text("photo"),
+  linkedin: text("linkedin"),
+  github: text("github"),
+  published: integer("published").notNull().default(0),
+  sort: integer("sort").notNull().default(0),
+});
+export const faqs = sqliteTable("faqs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  question: text("question").notNull(),
+  answer: text("answer").notNull(),
+  published: integer("published").notNull().default(1),
+  sort: integer("sort").notNull().default(0),
+});
+export const paymentMethods = sqliteTable("payment_methods", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  type: text("type").notNull(),
+  holder: text("holder"),
+  number: text("number"),
+  bank: text("bank"),
+  notes: text("notes"),
+  active: integer("active").notNull().default(1),
+  sort: integer("sort").notNull().default(0),
+});
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+export const cohorts = sqliteTable(
+  "cohorts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    courseId: integer("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    label: text("label"),
+    startDate: text("start_date"),
+    totalSeats: integer("total_seats").notNull().default(0),
+    priceEtb: integer("price_etb"),
+    schedule: text("schedule"),
+    isOpen: integer("is_open").notNull().default(1),
+    createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+    updatedAt: integer("updated_at").notNull().$defaultFn(() => Date.now()),
+  },
+  (table) => [
+    index("cohort_course").on(
+      table.courseId,
+      table.startDate,
+      table.id,
+    ),
+  ],
+);
+export const enrollments = sqliteTable(
+  "enrollments",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    ref: text("ref").notNull().unique(),
+    courseId: integer("course_id")
+      .notNull()
+      .references(() => courses.id),
+    cohortId: integer("cohort_id").references(() => cohorts.id),
+    fullName: text("full_name").notNull(),
+    email: text("email").notNull().default(""),
+    username: text("username").notNull().default(""),
+    phone: text("phone").notNull(),
+    telegram: text("telegram").notNull(),
+    amount: integer("amount").notNull(),
+    receiptType: text("receipt_type").notNull(),
+    receiptFile: text("receipt_file"),
+    receiptLink: text("receipt_link"),
+    status: text("status").notNull().default("pending"),
+    rejectReason: text("reject_reason"),
+    adminNote: text("admin_note"),
+    accessNote: text("access_note"),
+    decidedBy: integer("decided_by"),
+    decidedAt: integer("decided_at"),
+    telegramInvited: integer("telegram_invited").notNull().default(0),
+    createdByAdmin: integer("created_by_admin").notNull().default(0),
+    ip: text("ip"),
+    createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+  },
+  (table) => [
+    index("enr_status").on(table.status, table.createdAt),
+    index("enr_course").on(table.courseId, table.phone),
+  ],
+);
+export const messages = sqliteTable("messages", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name"),
+  email: text("email"),
+  body: text("body"),
+  read: integer("read").notNull().default(0),
+  createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+});
+export const audit = sqliteTable("audit", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  adminId: integer("admin_id"),
+  email: text("email"),
+  action: text("action").notNull(),
+  entity: text("entity"),
+  detail: text("detail"),
+  ip: text("ip"),
+  createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+});
+export const appMigrations = sqliteTable("app_migrations", {
+  name: text("name").primaryKey(),
+  appliedAt: integer("applied_at").notNull().$defaultFn(() => Date.now()),
+});

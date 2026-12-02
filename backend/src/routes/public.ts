@@ -1,0 +1,16 @@
+import { Router } from "express";
+import { mountSite } from "./public/site.js";
+import { mountEnrollments } from "./public/enrollments.js";
+import { mountEnrollmentStatus } from "./public/enrollment-status.js";
+import { mountContact } from "./public/contact.js";
+import { mountAppCourses } from "./public/app-courses.js";
+import { mountAppSite } from "./public/app-site.js";
+const r = Router(), app = Router();
+mountSite(r);
+mountEnrollments(r);
+mountEnrollmentStatus(r);
+mountContact(r);
+mountAppCourses(app);
+mountAppSite(app);
+export const appPublic = app;
+export default r;
