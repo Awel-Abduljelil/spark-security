@@ -21,6 +21,41 @@ import { Footer } from "../components/layout/Footer";
 import { EffectGlitch } from "../components/layout/EffectGlitch";
 import { LanguageProvider } from "../i18n/LanguageContext";
 import { ADMIN_PATH, adminUrl } from "../lib/adminPath";
+import { AccountProvider } from "../context/AccountContext";
+import { useAccount } from "../context/useAccount";
+import { AccountGuard } from "../components/account/AccountGuard";
+import "./../pages/account/account.css";
+
+const AccountLayout = lazy(() =>
+  import("../pages/account/AccountLayout").then((module) => ({
+    default: module.AccountLayout,
+  })),
+);
+const AccountAuth = lazy(() =>
+  import("../pages/account/AccountAuth").then((module) => ({
+    default: module.AccountAuth,
+  })),
+);
+const AccountDashboard = lazy(() =>
+  import("../pages/account/AccountDashboard").then((module) => ({
+    default: module.AccountDashboard,
+  })),
+);
+const AccountEnrollmentDetail = lazy(() =>
+  import("../pages/account/AccountEnrollmentDetail").then((module) => ({
+    default: module.AccountEnrollmentDetail,
+  })),
+);
+const AccountNotifications = lazy(() =>
+  import("../pages/account/AccountNotifications").then((module) => ({
+    default: module.AccountNotifications,
+  })),
+);
+const AccountProfile = lazy(() =>
+  import("../pages/account/AccountProfile").then((module) => ({
+    default: module.AccountProfile,
+  })),
+);
 
 const AdminGuard = lazy(() =>
   import("../components/admin/AdminGuard").then((module) => ({
@@ -65,6 +100,7 @@ const AdminManagement = lazy(() =>
 
 function AppRoutes() {
   const { pathname } = useLocation();
+  const { error: accountError } = useAccount();
   if (pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`)) {
     return (
       <Routes>
@@ -158,6 +194,7 @@ function AppRoutes() {
 
   return (
     <>
+      {accountError && <p className="account-error account-global-error" role="status">{accountError}</p>}
       <ScrollToHash />
       <NavBar />
       <EffectGlitch>
@@ -167,6 +204,37 @@ function AppRoutes() {
           <Route path="/awareness" element={<Awareness />} />
           <Route path="/courses/:slug" element={<CourseDetail />} />
           <Route path="/enroll" element={<Enroll />} />
+          <Route
+            path="/login"
+            element={
+              <Suspense fallback={<p className="account-loading">Loading account...</p>}>
+                <AccountAuth mode="login" />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/register"
+            element={
+              <Suspense fallback={<p className="account-loading">Loading account...</p>}>
+                <AccountAuth mode="register" />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/account"
+            element={
+              <Suspense fallback={<p className="account-loading">Loading account...</p>}>
+                <AccountGuard>
+                  <AccountLayout />
+                </AccountGuard>
+              </Suspense>
+            }
+          >
+            <Route index element={<Suspense fallback={<p>Loading...</p>}><AccountDashboard /></Suspense>} />
+            <Route path="enrollments/:id" element={<Suspense fallback={<p>Loading...</p>}><AccountEnrollmentDetail /></Suspense>} />
+            <Route path="notifications" element={<Suspense fallback={<p>Loading...</p>}><AccountNotifications /></Suspense>} />
+            <Route path="profile" element={<Suspense fallback={<p>Loading...</p>}><AccountProfile /></Suspense>} />
+          </Route>
           <Route path="/about" element={<About />} />
           <Route path="/mentors" element={<Mentors />} />
           <Route path="/mentor" element={<Navigate to="/mentors" replace />} />
@@ -183,7 +251,9 @@ export function App() {
   return (
     <LanguageProvider>
       <BrowserRouter>
-        <AppRoutes />
+        <AccountProvider>
+          <AppRoutes />
+        </AccountProvider>
       </BrowserRouter>
     </LanguageProvider>
   );

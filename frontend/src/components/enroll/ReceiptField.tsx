@@ -50,6 +50,7 @@ export function ReceiptField({
         <div>
           <label htmlFor="receipt-file">{t("Receipt file (image or PDF, up to 5 MB)")}</label>
           <input
+            key="receipt-file"
             id="receipt-file"
             name="receiptFile"
             type="file"
@@ -71,6 +72,7 @@ export function ReceiptField({
         <div>
           <label htmlFor="receipt-link">{t("Receipt link")}</label>
           <input
+            key="receipt-link"
             id="receipt-link"
             name="receiptLink"
             type="url"

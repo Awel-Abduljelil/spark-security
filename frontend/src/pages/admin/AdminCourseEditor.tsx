@@ -43,6 +43,7 @@ const templateContent: AdminCourseContent = {
   ],
   weeks: [
     {
+      id: "week-1",
       title: "Ethics, consent, and scope",
       topics: [
         "Authorization and responsible practice",
@@ -50,6 +51,7 @@ const templateContent: AdminCourseContent = {
       ],
     },
     {
+      id: "week-2",
       title: "Security foundations",
       topics: [
         "Confidentiality, integrity, and availability",

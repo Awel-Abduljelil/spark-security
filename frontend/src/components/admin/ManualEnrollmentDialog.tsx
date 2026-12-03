@@ -20,9 +20,7 @@ export function ManualEnrollmentDialog({
 }: ManualEnrollmentDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [cohortId, setCohortId] = useState("");
-  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
   const [telegram, setTelegram] = useState("");
   const [status, setStatus] = useState<"pending" | "verified">("pending");
   const [adminNote, setAdminNote] = useState("");
@@ -41,9 +39,7 @@ export function ManualEnrollmentDialog({
     try {
       await createEnrollment({
         cohortId: Number(cohortId),
-        fullName,
         email,
-        phone,
         telegram,
         status,
         ...(adminNote.trim() ? { adminNote: adminNote.trim() } : {}),
@@ -96,34 +92,13 @@ export function ManualEnrollmentDialog({
           </select>
         </label>
         <label className="admin-field">
-          Full name
-          <input
-            autoComplete="name"
-            required
-            pattern="\p{L}+(?:[\-']\p{L}+)* \p{L}+(?:[\-']\p{L}+)*(?: \p{L}+(?:[\-']\p{L}+)*)*"
-            title="Enter your first and last name using letters only, separated by a space"
-            value={fullName}
-            onChange={(event) => setFullName(event.currentTarget.value)}
-          />
-        </label>
-        <label className="admin-field">
-          Email
+          Existing student account email
           <input
             type="email"
             autoComplete="email"
             required
             value={email}
             onChange={(event) => setEmail(event.currentTarget.value)}
-          />
-        </label>
-        <label className="admin-field">
-          Phone
-          <input
-            type="tel"
-            autoComplete="tel"
-            required
-            value={phone}
-            onChange={(event) => setPhone(event.currentTarget.value)}
           />
         </label>
         <label className="admin-field">

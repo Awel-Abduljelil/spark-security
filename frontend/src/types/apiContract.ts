@@ -6,6 +6,7 @@ export type ReceiptType = "upload" | "link" | "manual";
 export type EnrollmentReceiptMethod = "upload" | "link";
 
 export interface Week {
+  id: string;
   title: string;
   topics: string[];
 }
@@ -184,9 +185,7 @@ export interface AdminCohortFilters {
 
 export interface ManualEnrollmentInput {
   cohortId: number;
-  fullName: string;
   email: string;
-  phone: string;
   telegram: string;
   status: "pending" | "verified";
   adminNote?: string;

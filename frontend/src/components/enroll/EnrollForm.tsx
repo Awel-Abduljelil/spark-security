@@ -16,6 +16,8 @@ import type { Course } from "../../types/course";
 import { useLanguage } from "../../i18n/useLanguage";
 import { CourseLanguageBadge } from "../course/CourseLanguageBadge";
 import "./EnrollForm.css";
+import { Link } from "react-router-dom";
+import { useAccount } from "../../context/useAccount";
 
 interface EnrollFormProps {
   initialCourseSlug: string;
@@ -103,9 +105,13 @@ export function EnrollForm({
   courses,
 }: EnrollFormProps) {
   const { t } = useLanguage();
+  const { user } = useAccount();
   const [initialCache] = useState(() => readEnrollmentStatusCache());
   const [form, setForm] = useState<EnrollmentFormValues>({
     ...emptyForm,
+    fullName: user?.fullName ?? "",
+    email: user?.email ?? "",
+    phone: user?.phone ?? "",
     courseSlug: initialCourseSlug,
   });
   const [submitStatus, setSubmitStatus] = useState<SubmitStatus>("idle");
@@ -201,7 +207,12 @@ export function EnrollForm({
       };
       setCachedStatus(cached);
       setCacheUnavailable(!saveEnrollmentStatusCache(cached));
-      setForm(emptyForm);
+      setForm({
+        ...emptyForm,
+        fullName: user?.fullName ?? "",
+        email: user?.email ?? "",
+        phone: user?.phone ?? "",
+      });
       setSubmitStatus("success");
     } catch (error) {
       setSubmitError(t(getSubmitErrorMessage(error)));
@@ -332,6 +343,7 @@ export function EnrollForm({
                 name="fullName"
                 type="text"
                 value={form.fullName}
+                readOnly
                 pattern="\p{L}+(?:[\-']\p{L}+)* \p{L}+(?:[\-']\p{L}+)*(?: \p{L}+(?:[\-']\p{L}+)*)*"
                 title={t("Enter your first and last name using letters only, separated by a space")}
                 required
@@ -348,6 +360,7 @@ export function EnrollForm({
                 name="email"
                 type="email"
                 value={form.email}
+                readOnly
                 required
                 onChange={(event) =>
                   updateForm({ email: event.currentTarget.value })
@@ -362,12 +375,16 @@ export function EnrollForm({
                 name="phone"
                 type="tel"
                 value={form.phone}
+                readOnly
                 required
                 onChange={(event) =>
                   updateForm({ phone: event.currentTarget.value })
                 }
               />
             </div>
+            <p className="enrollment-form__profile-note">
+              {t("Update your name or phone in")} <Link to="/account/profile">{t("Profile")}</Link>.
+            </p>
             <div className="enrollment-form__field">
               <label htmlFor="telegram-username">{t("Telegram username")}</label>
               <input

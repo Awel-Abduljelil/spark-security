@@ -4,14 +4,28 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { NavBar } from "../src/components/layout/NavBar";
 import { LanguageProvider } from "../src/i18n/LanguageContext";
+import { AccountContext } from "../src/context/accountContext";
 
 function renderNavBar() {
   return render(
-    <LanguageProvider>
-      <MemoryRouter>
-        <NavBar />
-      </MemoryRouter>
-    </LanguageProvider>,
+    <AccountContext.Provider
+      value={{
+        status: "guest",
+        user: null,
+        error: "",
+        login: async () => {},
+        register: async () => {},
+        logout: async () => {},
+        refresh: async () => {},
+        setUser: () => {},
+      }}
+    >
+      <LanguageProvider>
+        <MemoryRouter>
+          <NavBar />
+        </MemoryRouter>
+      </LanguageProvider>
+    </AccountContext.Provider>,
   );
 }
 

@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import sparkLogo from "../../assets/spark-security-logo.webp";
 import { isLanguage } from "../../i18n/language";
 import { useLanguage } from "../../i18n/useLanguage";
+import { useAccount } from "../../context/useAccount";
 import "./NavBar.css";
 
 export function NavBar() {
@@ -14,6 +15,7 @@ export function NavBar() {
   const languageToggleRef = useRef<HTMLButtonElement>(null);
   const { pathname, hash } = useLocation();
   const { language, setLanguage, t } = useLanguage();
+  const { status } = useAccount();
   const viewingCourses = pathname === "/" && hash === "#courses";
   const languageLabels = {
     en: "English",
@@ -124,6 +126,15 @@ export function NavBar() {
           <NavLink to="/contact" onClick={closeMenu}>
             {t("Contact")}
           </NavLink>
+          {status === "authenticated" ? (
+            <NavLink to="/account" onClick={closeMenu}>
+              {t("Account")}
+            </NavLink>
+          ) : status === "guest" ? (
+            <NavLink to="/login" onClick={closeMenu}>
+              {t("Sign in")}
+            </NavLink>
+          ) : null}
           <div className="language-picker" ref={languagePickerRef}>
             <button
               ref={languageToggleRef}
