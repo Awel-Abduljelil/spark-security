@@ -1,4 +1,5 @@
 import { parseJsonList as parseJ } from "../../lib/validation.js";
+import { normalizeWeekIds } from "../../lib/courseContent.js";
 
 export function contentOf(c: any) {
   try {
@@ -8,12 +9,14 @@ export function contentOf(c: any) {
         (k) => Array.isArray(x[k]),
       )
     )
-      return x;
+      return normalizeWeekIds(x);
   } catch {}
   const topics = parseJ(c.topics);
   return {
     outcomes: parseJ(c.objectives),
-    weeks: topics.length ? [{ title: "Course topics", topics }] : [],
+    weeks: topics.length
+      ? [{ id: "week-1", title: "Course topics", topics }]
+      : [],
     requirements: parseJ(c.prereqs),
     audience: parseJ(c.audience),
     instructors: c.instructor
@@ -60,7 +63,11 @@ export function validContent(c: any) {
     list(c.requirements) &&
     list(c.audience) &&
     c.weeks.every(
-      (w: any) => w && typeof w.title === "string" && list(w.topics),
+      (w: any) =>
+        w &&
+        (w.id == null || (typeof w.id === "string" && w.id.trim().length <= 80)) &&
+        typeof w.title === "string" &&
+        list(w.topics),
     ) &&
     c.instructors.every(
       (i: any) =>
@@ -80,6 +87,12 @@ export function courseValues(input: any, slug?: string) {
     input.skills.length > 60
   )
     return { error: "Enter valid course content and skills." };
+  const normalizedContent = normalizeWeekIds(content);
+  if (
+    new Set(normalizedContent.weeks.map((week: { id: string }) => week.id))
+      .size !== normalizedContent.weeks.length
+  )
+    return { error: "Course week IDs must be unique." };
   const v: any = {
     title: String(input.title || "")
       .trim()
@@ -110,7 +123,7 @@ export function courseValues(input: any, slug?: string) {
     topics: JSON.stringify(content.weeks.flatMap((w: any) => w.topics)),
     prereqs: JSON.stringify(content.requirements),
     audience: JSON.stringify(content.audience),
-    contentJson: JSON.stringify(content),
+    contentJson: JSON.stringify(normalizedContent),
     sessions: Number(input.sessions) || 0,
     labs: Number(input.labs) || 0,
     tag: String(input.tag || "")

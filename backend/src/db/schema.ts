@@ -1,4 +1,10 @@
-import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
+import {
+  sqliteTable,
+  text,
+  integer,
+  index,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 export const admins = sqliteTable("admins", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -17,6 +23,50 @@ export const sessions = sqliteTable("sessions", {
   ip: text("ip").notNull().default(""),
   createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
 });
+export const users = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  email: text("email").notNull().unique(),
+  passHash: text("pass_hash").notNull(),
+  fullName: text("full_name").notNull(),
+  phone: text("phone").notNull(),
+  createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+  updatedAt: integer("updated_at").notNull().$defaultFn(() => Date.now()),
+});
+export const userSessions = sqliteTable(
+  "user_sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: integer("expires_at").notNull(),
+    ip: text("ip").notNull().default(""),
+    createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+  },
+  (table) => [index("user_sessions_user_id").on(table.userId)],
+);
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    link: text("link"),
+    readAt: integer("read_at"),
+    createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
+  },
+  (table) => [
+    index("notifications_user_read_created").on(
+      table.userId,
+      table.readAt,
+      table.createdAt,
+    ),
+  ],
+);
 export const courses = sqliteTable("courses", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   slug: text("slug").notNull().unique(),
@@ -117,6 +167,9 @@ export const enrollments = sqliteTable(
       .notNull()
       .references(() => courses.id),
     cohortId: integer("cohort_id").references(() => cohorts.id),
+    userId: integer("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     fullName: text("full_name").notNull(),
     email: text("email").notNull().default(""),
     username: text("username").notNull().default(""),
@@ -140,6 +193,24 @@ export const enrollments = sqliteTable(
   (table) => [
     index("enr_status").on(table.status, table.createdAt),
     index("enr_course").on(table.courseId, table.phone),
+  ],
+);
+export const weekProgress = sqliteTable(
+  "week_progress",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    enrollmentId: integer("enrollment_id")
+      .notNull()
+      .references(() => enrollments.id, { onDelete: "cascade" }),
+    weekId: text("week_id").notNull(),
+    completedAt: integer("completed_at").notNull(),
+  },
+  (table) => [
+    index("week_progress_enrollment_id").on(table.enrollmentId),
+    uniqueIndex("week_progress_enrollment_week").on(
+      table.enrollmentId,
+      table.weekId,
+    ),
   ],
 );
 export const messages = sqliteTable("messages", {

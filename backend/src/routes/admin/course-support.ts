@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import * as t from "../../db/schema.js";
 import { parseJsonList as parseJ } from "../../lib/validation.js";
+import { normalizeWeekIds } from "../../lib/courseContent.js";
 import { short } from "./shared.js";
 
 export function cleanArray(v: any) {
@@ -83,7 +84,8 @@ export function courseSave(body: any, id?: number) {
       ["objectives", "topics", "prereqs", "audience", "skills"].includes(k)
     )
       v[k] = cleanArray(body[k]);
-    else if (k === "contentJson") v[k] = JSON.stringify(body.content ?? {});
+    else if (k === "contentJson")
+      v[k] = JSON.stringify(normalizeWeekIds(body.content ?? {}));
     else
       v[k] = short(
         body[k],

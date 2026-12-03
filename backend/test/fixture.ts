@@ -29,6 +29,7 @@ export const PNG = Buffer.concat([
 let server: ReturnType<typeof app.listen>;
 let base = "";
 let cookie = "";
+let studentSequence = 0;
 
 before(async () => {
   server = app.listen(0);
@@ -53,6 +54,27 @@ after(async () => {
 
 export function setCookie(value: string) {
   cookie = value;
+}
+
+export function getCookie() {
+  return cookie;
+}
+
+export async function registerStudent(input: {
+  fullName?: string;
+  email?: string;
+  phone?: string;
+  password?: string;
+} = {}) {
+  const sequence = ++studentSequence;
+  const email = input.email ?? `student${sequence}@example.test`;
+  const result = await call("POST", "/api/app/account/register", {
+    fullName: input.fullName ?? "Test Student",
+    email,
+    phone: input.phone ?? "0911223301",
+    password: input.password ?? "StudentPass123",
+  });
+  return { ...result, email, cookie };
 }
 
 export async function call(

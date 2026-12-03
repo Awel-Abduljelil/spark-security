@@ -5,7 +5,6 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import * as t from "../../db/schema.js";
 import { createRateLimit } from "../../middleware/rateLimit.js";
-import { normalizePhone } from "../../lib/validation.js";
 import { sniffFileType } from "../../lib/fileValidation.js";
 import { removeReceipt, storeReceipt } from "../../lib/storage.js";
 import { trimmedText as str } from "../../lib/validation.js";
@@ -17,6 +16,8 @@ import {
 } from "../../lib/courseQueries.js";
 import { countApprovedSeats as cohortSeats } from "../../repositories/cohort.js";
 import { hasActiveDuplicate } from "../../repositories/enrollment.js";
+import { requireUserSession } from "../../middleware/userSession.js";
+import { notifyUser } from "../../lib/notifications.js";
 const uploadHandler = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 20 },
@@ -24,6 +25,7 @@ const uploadHandler = multer({
 export function mountEnrollments(r: Router) {
   r.post(
     "/enroll",
+    requireUserSession,
     createRateLimit(
       10,
       300000,
@@ -54,10 +56,10 @@ export function mountEnrollments(r: Router) {
             .get();
         if (!course) return s.status(404).json({ error: "Course not found" });
         const c = legacyCourse(course),
-          fullName = str(b.fullName, 80),
+          fullName = q.user!.fullName,
           username = str(b.username, 24).toLowerCase(),
-          email = str(b.email, 120).toLowerCase(),
-          phone = normalizePhone(b.phone),
+          email = q.user!.email,
+          phone = q.user!.phone,
           telegram = str(b.telegram, 33).replace(/^@/, "").toLowerCase(),
           errors: Record<string, string> = {};
         let cohort: any = null;
@@ -81,13 +83,8 @@ export function mountEnrollments(r: Router) {
             .orderBy(asc(t.cohorts.startDate), asc(t.cohorts.id))
             .all()
             .find(avail);
-        if (fullName.length < 3) errors.fullName = "Enter your full name.";
         if (username && !/^[a-z0-9_]{3,24}$/.test(username))
           errors.username = "Use 3-24 letters, numbers, or underscores.";
-        if (!email) errors.email = "Enter an email address.";
-        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-          errors.email = "Enter a valid email address.";
-        if (!phone) errors.phone = "Enter a valid phone number.";
         if (!/^[A-Za-z0-9_]{5,32}$/.test(telegram))
           errors.telegram = "Enter your Telegram username (5-32 characters).";
         if (!["true", "on", "1"].includes(String(b.consent)))
@@ -98,6 +95,7 @@ export function mountEnrollments(r: Router) {
             telegram,
             courseId: course.id,
             phone: phone || "",
+            userId: q.user!.id,
           });
         if (!Object.keys(errors).length && duplicate())
           return s
@@ -160,6 +158,7 @@ export function mountEnrollments(r: Router) {
               ref,
               courseId: course.id,
               cohortId: cohort?.id ?? null,
+              userId: q.user!.id,
               fullName,
               email,
               username,
@@ -190,6 +189,13 @@ export function mountEnrollments(r: Router) {
           status: "pending",
           createdAt: Date.now(),
         });
+        notifyUser(
+          q.user!.id,
+          "enrollment_submitted",
+          "Enrollment received",
+          `Your enrollment for ${c.title} has been received and is pending review.`,
+          `/account/enrollments/${id}`,
+        );
       }),
   );
 }

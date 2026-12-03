@@ -4,7 +4,9 @@ import { eq } from "drizzle-orm";
 import {
   call,
   db,
+  getCookie,
   login,
+  registerStudent,
   setCookie,
   tables,
 } from "./fixture.js";
@@ -242,6 +244,18 @@ test("cohort validation, public visibility, capacity, and cohort CRUD", async ()
 
 test("manual enrollments, move, list filters, bulk verify, CSV, and cleanup", async () => {
   await login();
+  const adminCookie = getCookie();
+  for (const [email, phone, fullName] of [
+    ["verified@example.test", "0911223303", "Verified Student"],
+    ["verified2@example.test", "0911223304", "Second Verified Student"],
+    ["verified.second@example.test", "0911223307", "Second Cohort Verified Student"],
+    ["pending@example.test", "0911223305", 'CSV "Student"'],
+    ["bulk@example.test", "0911223306", "Bulk Verify Student"],
+  ]) {
+    const student = await registerStudent({ email, phone, fullName });
+    assert.equal(student.status, 201);
+  }
+  setCookie(adminCookie);
   const cohorts = (await call("GET", "/api/app/admin/cohorts?courseSlug=feature-om-course")).json;
   const openCohort = cohorts.find((cohort: any) => cohort.label === "First Cohort");
   const closedCohort = cohorts.find((cohort: any) => cohort.label === "Updated Second");

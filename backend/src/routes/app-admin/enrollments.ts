@@ -5,6 +5,7 @@ import * as t from "../../db/schema.js";
 import { bad, log, statusToDb, statusFromDb } from "./shared.js";
 import { cohortQuery, enrollmentView, getEnrollment, enrollmentWhere, atCapacity, enrollQuery } from "./enrollment-support.js";
 import { removeReceipt } from "../../lib/storage.js";
+import { notifyUser } from "../../lib/notifications.js";
 export function mountEnrollments(r: Router) {
   r.get("/enrollments", (q, s) => {
     const page = Math.max(1, Number(q.query.page) || 1),
@@ -62,6 +63,14 @@ export function mountEnrollments(r: Router) {
         next === "approved" ? "enrollment_approved" : "enrollment_reopened",
         `enrollment:${id}`,
       );
+      if (next === "approved" && e.status !== "approved")
+        notifyUser(
+          e.userId,
+          "enrollment_approved",
+          "Enrollment approved",
+          `Your enrollment for ${e.courseSlug} has been approved.`,
+          `/account/enrollments/${id}`,
+        );
     }
     if (b.adminNote !== undefined) {
       changes.adminNote = String(b.adminNote || "")
@@ -83,6 +92,12 @@ export function mountEnrollments(r: Router) {
       e = db.select().from(t.enrollments).where(eq(t.enrollments.id, id)).get();
     if (!e) return bad(s, "Enrollment not found.", 404);
     log(q, "enrollment_rejected_and_deleted", `enrollment:${id}`);
+    notifyUser(
+      e.userId,
+      "enrollment_removed",
+      "Enrollment update",
+      "Your enrollment was removed.",
+    );
     db.delete(t.enrollments).where(eq(t.enrollments.id, id)).run();
     if (e.receiptFile) removeReceipt(e.receiptFile);
     s.json({ ok: true });
@@ -122,6 +137,13 @@ export function mountEnrollments(r: Router) {
         .set({ status: "approved", decidedBy: q.admin.id, decidedAt: Date.now() })
         .where(eq(t.enrollments.id, id))
         .run();
+      notifyUser(
+        e.userId,
+        "enrollment_approved",
+        "Enrollment approved",
+        `Your enrollment for ${e.courseSlug} has been approved.`,
+        `/account/enrollments/${id}`,
+      );
       verified.push(id);
       log(q, "enrollment_approved", `enrollment:${id}`);
     }

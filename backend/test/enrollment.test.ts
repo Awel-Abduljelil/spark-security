@@ -7,6 +7,7 @@ import {
   db,
   enrollmentForm,
   login,
+  registerStudent,
   setCookie,
   tables,
 } from "./fixture.js";
@@ -36,11 +37,28 @@ test("prepare a published course and exercise enrollment validation", async () =
   setCookie("");
 
   assert.equal(
+    (await call("POST", "/api/enroll", enrollmentForm())).status,
+    401,
+  );
+  const uploadStudent = await registerStudent({
+    fullName: "Upload Student",
+    email: "upload.student@example.test",
+    phone: "0911223304",
+  });
+  const uploadCookie = uploadStudent.cookie;
+
+  assert.equal(
     (await call("POST", "/api/enroll", enrollmentForm({ courseSlug: "missing-course" }))).status,
     404,
   );
   assert.equal(
-    (await call("POST", "/api/enroll", enrollmentForm({ fullName: "X" }))).status,
+    (
+      await call(
+        "POST",
+        "/api/enroll",
+        enrollmentForm({ telegram: "bad" }, "none"),
+      )
+    ).status,
     400,
   );
   const invalidReceipt = await call(
@@ -108,6 +126,11 @@ test("prepare a published course and exercise enrollment validation", async () =
   assert.equal(uploaded.json.amount, 300);
   assert.match(uploadedRef, /^SPK-[0-9A-F]{10}$/);
 
+  const linkStudent = await registerStudent({
+    fullName: "Link Student",
+    email: "link.student@example.test",
+    phone: "0911223305",
+  });
   const linked = await call(
     "POST",
     "/api/enroll",
@@ -126,6 +149,7 @@ test("prepare a published course and exercise enrollment validation", async () =
   linkedRef = linked.json.ref;
   linkedEnrollmentId = linked.json.id;
 
+  setCookie(uploadCookie);
   const duplicate = await call(
     "POST",
     "/api/enroll",

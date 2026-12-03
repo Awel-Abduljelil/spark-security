@@ -3,23 +3,9 @@ import type { Request, Response, NextFunction } from "express";
 import { and, eq, gt, lt, ne } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { admins, sessions } from "../db/schema.js";
+import { readCookie, serializeCookie, tokenDigest } from "../lib/session.js";
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
-const tokenDigest = (token: string) =>
-  crypto.createHash("sha256").update(token).digest("hex");
-
-export function readCookie(req: Request, name: string) {
-  const item = req.headers.cookie
-    ?.split(/;\s*/)
-    .find((cookie) => cookie.startsWith(`${name}=`));
-  return item ? decodeURIComponent(item.slice(name.length + 1)) : null;
-}
-
-function cookieAttributes(maxAge: number) {
-  return `HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${
-    process.env.NODE_ENV === "production" ? "; Secure" : ""
-  }`;
-}
 
 export function createAdminSession(res: Response, adminId: number, ip: string) {
   const token = crypto.randomBytes(32).toString("hex");
@@ -35,7 +21,7 @@ export function createAdminSession(res: Response, adminId: number, ip: string) {
     .run();
   res.setHeader(
     "Set-Cookie",
-    `sid=${token}; ${cookieAttributes(SESSION_TTL_MS / 1000)}`,
+    serializeCookie("sid", token, SESSION_TTL_MS / 1000),
   );
 }
 
@@ -45,7 +31,7 @@ export function revokeAdminSession(req: Request, res: Response) {
     db.delete(sessions)
       .where(eq(sessions.tokenHash, tokenDigest(token)))
       .run();
-  res.setHeader("Set-Cookie", `sid=; ${cookieAttributes(0)}`);
+  res.setHeader("Set-Cookie", serializeCookie("sid", "", 0));
 }
 
 export function revokeOtherAdminSessions(adminId: number, req: Request) {

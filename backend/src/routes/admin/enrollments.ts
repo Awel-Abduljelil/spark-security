@@ -7,6 +7,7 @@ import * as t from "../../db/schema.js";
 import { bad, log, short, count } from "./shared.js";
 import { FILE_MIME_TYPES as MIME } from "../../lib/fileValidation.js";
 import { receiptPath, removeReceipt } from "../../lib/storage.js";
+import { notifyUser } from "../../lib/notifications.js";
 export function mountEnrollments(r: Router) {
   function enrollmentRows(query: any) {
     let conditions: any[] = [];
@@ -139,9 +140,22 @@ export function mountEnrollments(r: Router) {
         })
         .where(eq(t.enrollments.id, id))
         .run();
+      notifyUser(
+        e.userId,
+        "enrollment_approved",
+        "Enrollment approved",
+        `Your enrollment for ${course?.title ?? "a course"} has been approved.`,
+        `/account/enrollments/${id}`,
+      );
       log(q, "enrollment_approved", `enrollment:${id}`);
     } else {
       log(q, "enrollment_rejected_and_deleted", `enrollment:${id}`);
+      notifyUser(
+        e.userId,
+        "enrollment_removed",
+        "Enrollment update",
+        `Your enrollment for this course was rejected.`,
+      );
       db.delete(t.enrollments).where(eq(t.enrollments.id, id)).run();
       if (e.receiptFile)
         removeReceipt(e.receiptFile);

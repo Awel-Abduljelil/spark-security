@@ -13,6 +13,8 @@ process.env.NODE_ENV = 'test';
 const { app } = await import('../src/app.js');
 const { closeDatabase } = await import('../src/db/client.js');
 let server, base, cookie = '';
+let REF = '';
+let abelCookie = '';
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
 
 before(() => new Promise((r) => { server = app.listen(0, () => { base = 'http://localhost:' + server.address().port; r(); }); }));
@@ -114,9 +116,18 @@ test('draft courses are hidden; publishing exposes them; discount rules enforced
 
 test('enrollment validation, receipt sniffing, price from server, duplicate block', async () => {
   const anon = ''; const saved = cookie; cookie = anon;
+  assert.equal((await call('POST', '/api/enroll', enrollFD())).status, 401);
+  const registered = await call('POST', '/api/app/account/register', {
+    fullName: 'Abel Tesfaye',
+    email: 'abel@example.test',
+    phone: '0911223344',
+    password: 'StudentPass123',
+  });
+  assert.equal(registered.status, 201);
+  abelCookie = cookie;
   assert.equal((await call('POST', '/api/enroll', enrollFD({ bad: true }))).status, 400);
   assert.equal((await call('POST', '/api/enroll', enrollFD({ noFile: true }))).status, 400);
-  assert.equal((await call('POST', '/api/enroll', enrollFD({ phone: '123' }))).status, 400);
+  assert.equal((await call('POST', '/api/enroll', enrollFD({ telegram: 'bad' }))).status, 400);
   const ok = await call('POST', '/api/enroll', enrollFD({ amount: '1' }));
   assert.equal(ok.status, 201); assert.equal(ok.json.amount, 2200); assert.match(ok.json.ref, /^SPK-[0-9A-F]{10}$/);
   const emailDuplicate = await call('POST', '/api/enroll', enrollFD({
@@ -130,7 +141,7 @@ test('enrollment validation, receipt sniffing, price from server, duplicate bloc
   }));
   assert.equal(telegramDuplicate.status, 409);
   assert.equal(telegramDuplicate.json.code, 'already_registered');
-  globalThis.REF = ok.json.ref; cookie = saved;
+  REF = ok.json.ref; cookie = saved;
 });
 
 test('status lookup needs ref + phone; approval, capacity, private receipt', async () => {
@@ -142,9 +153,17 @@ test('status lookup needs ref + phone; approval, capacity, private receipt', asy
   assert.equal((await call('GET', `/api/admin/enrollments/${e.id}/receipt`)).r.headers.get('content-type'), 'image/png');
   const noAuth = cookie; cookie = '';
   assert.equal((await call('GET', `/api/admin/enrollments/${e.id}/receipt`)).status, 401); cookie = noAuth;
+  const adminCookie = cookie;
+  await call('POST', '/api/app/account/register', {
+    fullName: 'Rejected Applicant',
+    email: 'reject@example.test',
+    phone: '0911223345',
+    password: 'StudentPass123',
+  });
   const rejected = await call('POST', '/api/enroll', enrollFD({
     email: 'reject@example.test', phone: '0911223345', telegram: '@rejectme',
   }));
+  cookie = adminCookie;
   const rejectedEnrollment = (await call('GET', '/api/admin/enrollments?q=rejectme')).json.items[0];
   assert.equal((await call('POST', `/api/admin/enrollments/${rejectedEnrollment.id}/decision`, { decision: 'reject' })).status, 200);
   assert.equal((await call('GET', `/api/admin/enrollments/${rejectedEnrollment.id}`)).status, 404);
@@ -155,6 +174,7 @@ test('status lookup needs ref + phone; approval, capacity, private receipt', asy
   cookie = '';
   const st = (await call('POST', '/api/enroll/status', { ref: REF, phone: '+251911223344' })).json;
   assert.equal(st.status, 'approved'); assert.equal(st.instructions, 'Join: t.me/+private');
+  cookie = abelCookie;
   const approvedDuplicate = await call('POST', '/api/enroll', enrollFD({
     email: 'ABEL@example.test', phone: '0911998877', telegram: '@differenttelegram',
   }));
@@ -196,6 +216,7 @@ test('React API integrates courses, cohorts, enrollment, and admin workflows', a
   const seededCourses = await call('GET', '/api/app/admin/courses');
   assert.ok(seededCourses.json.every((course) => course.language === 'en'));
   assert.equal((await call('GET', '/api/app/admin/me')).json.email, 'admin@sparksecurity.local');
+  const adminCookie = cookie;
   const migrated = await call('GET', '/api/app/admin/cohorts?courseSlug=cybersecurity-fundamentals');
   assert.equal(migrated.json.length, 1);
   assert.equal(migrated.json[0].totalSeats, 0);
@@ -301,6 +322,13 @@ test('React API integrates courses, cohorts, enrollment, and admin workflows', a
   assert.equal((await call('GET', '/api/app/cohorts/react-api-integration')).json.id, cohort.json.id);
 
   const form = new FormData();
+  const student = await call('POST', '/api/app/account/register', {
+    fullName: 'Test Student',
+    email: 'student@example.test',
+    phone: '0911223345',
+    password: 'StudentPass123',
+  });
+  assert.equal(student.status, 201);
   for (const [key, value] of Object.entries({
     courseSlug: 'react-api-integration',
     cohortId: String(cohort.json.id),
@@ -316,6 +344,8 @@ test('React API integrates courses, cohorts, enrollment, and admin workflows', a
   assert.equal(application.status, 201);
   assert.match(application.json.ref, /^SPK-[0-9A-F]{10}$/);
 
+  const studentCookie = cookie;
+  cookie = adminCookie;
   const listed = await call('GET', '/api/app/admin/enrollments?status=pending');
   const entry = listed.json.items.find((item) => item.id === application.json.id);
   assert.equal(entry.email, 'student@example.test');
@@ -334,16 +364,32 @@ test('React API integrates courses, cohorts, enrollment, and admin workflows', a
 
   const manual = await call('POST', '/api/app/admin/enrollments', {
     cohortId: cohort.json.id,
-    fullName: 'Manual Student',
     email: 'manual@example.test',
-    phone: '0911223346',
     telegram: '@manualstudent',
     status: 'pending',
     adminNote: 'Added by the admin',
   });
-  assert.equal(manual.status, 201);
-  assert.equal(manual.json.receiptType, 'manual');
-  assert.equal((await call('DELETE', `/api/app/admin/enrollments/${manual.json.id}`)).json.ok, true);
+  assert.equal(manual.status, 400);
+  const manualStudent = await call('POST', '/api/app/account/register', {
+    fullName: 'Manual Student',
+    email: 'manual@example.test',
+    phone: '0911223346',
+    password: 'StudentPass123',
+  });
+  assert.equal(manualStudent.status, 201);
+  const manualCookie = cookie;
+  cookie = adminCookie;
+  const createdManual = await call('POST', '/api/app/admin/enrollments', {
+    cohortId: cohort.json.id,
+    email: 'manual@example.test',
+    telegram: '@manualstudent',
+    status: 'pending',
+    adminNote: 'Added by the admin',
+  });
+  assert.equal(createdManual.status, 201);
+  assert.equal(createdManual.json.receiptType, 'manual');
+  assert.equal((await call('DELETE', `/api/app/admin/enrollments/${createdManual.json.id}`)).json.ok, true);
+  cookie = manualCookie;
   const rejectedStudentCanRetry = await call('POST', '/api/enroll', enrollFD({
     courseSlug: 'react-api-integration',
     email: 'manual@example.test',
@@ -352,6 +398,7 @@ test('React API integrates courses, cohorts, enrollment, and admin workflows', a
   }));
   assert.equal(rejectedStudentCanRetry.status, 201);
 
+  cookie = adminCookie;
   const csv = await call('GET', '/api/app/admin/enrollments/export.csv');
   assert.equal(csv.r.headers.get('content-type'), 'text/csv; charset=utf-8');
   assert.match(await csv.r.text(), /student@example\.test/);

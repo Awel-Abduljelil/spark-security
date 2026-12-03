@@ -4,6 +4,7 @@ import path from "node:path";
 import publicRoutes, { appPublic } from "./routes/public.js";
 import adminRoutes from "./routes/admin.js";
 import appAdminRoutes from "./routes/app-admin.js";
+import accountRoutes from "./routes/account.js";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { db, MEDIA, ROOT } from "./db/client.js";
 import { seed } from "./db/seed.js";
@@ -28,6 +29,7 @@ app.use((_req, res, next) => {
 });
 app.use(express.json({ limit: "100kb" }));
 app.use("/api/app/admin", appAdminRoutes);
+app.use("/api/app/account", accountRoutes);
 app.use("/api/app", appPublic);
 app.use("/api/admin", adminRoutes);
 app.use("/api", publicRoutes);

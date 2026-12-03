@@ -11,28 +11,22 @@ import {
   getEnrollment,
   atCapacity,
 } from "./enrollment-support.js";
-import { normalizePhone as normPhone } from "../../lib/validation.js";
+import { notifyUser } from "../../lib/notifications.js";
 
 export function mountManualEnrollments(r: Router) {
   r.post("/enrollments", (q: any, s) => {
     const b = q.body || {},
       cohort = cohortQuery(Number(b.cohortId)),
-      name = String(b.fullName || "")
-        .trim()
-        .slice(0, 80),
-      email = String(b.email || "")
-        .trim()
-        .slice(0, 120),
-      phone = normPhone(b.phone),
+      email = String(b.email || "").trim().toLowerCase().slice(0, 120),
       telegram = String(b.telegram || "")
         .trim()
         .replace(/^@/, "")
         .slice(0, 32);
     if (!cohort) return bad(s, "Choose a valid cohort.");
-    if (name.length < 3) return bad(s, "Enter the student’s full name.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       return bad(s, "Enter a valid email address.");
-    if (!phone) return bad(s, "Enter a valid phone number.");
+    const user = db.select().from(t.users).where(eq(t.users.email, email)).get();
+    if (!user) return bad(s, "No student account exists for this email.");
     if (!/^[A-Za-z0-9_]{5,32}$/.test(telegram))
       return bad(s, "Enter a valid Telegram username.");
     if (!["pending", "verified"].includes(b.status))
@@ -47,10 +41,11 @@ export function mountManualEnrollments(r: Router) {
           ref: "SPK-" + crypto.randomBytes(5).toString("hex").toUpperCase(),
           courseId: cohort.courseId,
           cohortId: cohort.id,
-          fullName: name,
-          email,
+          userId: user.id,
+          fullName: user.fullName,
+          email: user.email,
           username: "",
-          phone,
+          phone: user.phone,
           telegram,
           amount: cohort.priceEtb ?? course?.price ?? 0,
           receiptType: "manual",
@@ -67,7 +62,15 @@ export function mountManualEnrollments(r: Router) {
         })
         .returning({ id: t.enrollments.id })
         .get().id;
-    log(q, "enrollment_created", `enrollment:${id}`, name);
+    log(q, "enrollment_created", `enrollment:${id}`, user.fullName);
+    if (status === "approved")
+      notifyUser(
+        user.id,
+        "manual_enrollment_approved",
+        "Enrollment approved",
+        `Your enrollment for ${course?.title ?? "a course"} has been approved.`,
+        `/account/enrollments/${id}`,
+      );
     s.status(201).json(enrollmentView(getEnrollment(id)));
   });
 
@@ -88,6 +91,14 @@ export function mountManualEnrollments(r: Router) {
       })
       .where(eq(t.enrollments.id, enrollment.id))
       .run();
+    if (enrollment.cohortId !== cohort.id)
+      notifyUser(
+        enrollment.userId,
+        "enrollment_moved",
+        "Enrollment cohort updated",
+        `Your enrollment for ${course?.title ?? "a course"} has been moved to another cohort.`,
+        `/account/enrollments/${enrollment.id}`,
+      );
     log(
       q,
       "enrollment_moved",
