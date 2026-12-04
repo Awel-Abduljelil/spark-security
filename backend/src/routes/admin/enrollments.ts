@@ -119,17 +119,21 @@ export function mountEnrollments(r: Router) {
         .from(t.courses)
         .where(eq(t.courses.id, e.courseId))
         .get();
+      const cohort = e.cohortId
+        ? db.select().from(t.cohorts).where(eq(t.cohorts.id, e.cohortId)).get()
+        : null;
       if (
-        course?.seats &&
+        cohort &&
+        cohort.totalSeats > 0 &&
         count(
           t.enrollments,
           and(
-            eq(t.enrollments.courseId, e.courseId),
+            eq(t.enrollments.cohortId, e.cohortId),
             eq(t.enrollments.status, "approved"),
           ),
-        ) >= course.seats
+        ) >= cohort.totalSeats
       )
-        return bad(s, "This course is full.", 409);
+        return bad(s, "This cohort is full.", 409);
       db.update(t.enrollments)
         .set({
           status: "approved",

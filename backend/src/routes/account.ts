@@ -12,7 +12,7 @@ import {
   revokeOtherUserSessions,
   revokeUserSession,
 } from "../middleware/userSession.js";
-import { contentOf } from "./app-admin/course-support.js";
+import { cohortWeekProgress } from "../repositories/courseContent.js";
 
 const r = Router();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -55,18 +55,16 @@ function getEnrollmentDetail(userId: number, enrollmentId: number) {
   const cohort = e.cohortId
     ? db.select().from(t.cohorts).where(eq(t.cohorts.id, e.cohortId)).get()
     : null;
-  const progress = db
-    .select({ weekId: t.weekProgress.weekId })
-    .from(t.weekProgress)
-    .where(eq(t.weekProgress.enrollmentId, e.id))
-    .all();
-  const completed = new Set(progress.map((item) => item.weekId));
-  const weeks = contentOf(row.course).weeks.map(
-    (week: { id: string; title: string; topics: string[] }) => ({
-      ...week,
-      completed: completed.has(week.id),
-    }),
-  );
+  const weeks = e.cohortId
+    ? cohortWeekProgress(e.id, e.cohortId).map((week) => ({
+        id: week.key,
+        title: week.title,
+        topics: week.topics,
+        completed: !!week.completedAt,
+        unlockAt: week.unlockAt,
+      }))
+    : [];
+  const completedWeeks = weeks.filter((week) => week.completed).length;
   return {
     id: e.id,
     reference: e.ref,
@@ -84,9 +82,9 @@ function getEnrollmentDetail(userId: number, enrollmentId: number) {
     accessNote: e.accessNote,
     weeks,
     progress: {
-      completedWeeks: weeks.filter((week: { completed: boolean }) => week.completed)
-        .length,
+      completedWeeks,
       totalWeeks: weeks.length,
+      courseCompleted: weeks.length > 0 && completedWeeks === weeks.length,
     },
   };
 }
@@ -233,12 +231,27 @@ r.get("/enrollments", requireUserSession, (req, res) => {
     .orderBy(desc(t.enrollments.createdAt))
     .all()
     .map(({ enrollment, course, cohort }) => {
-      const progress = db
-        .select({ n: sql<number>`count(*)` })
-        .from(t.weekProgress)
-        .where(eq(t.weekProgress.enrollmentId, enrollment.id))
-        .get()?.n ?? 0;
-      const total = contentOf(course).weeks.length;
+      const total =
+        db
+          .select({ n: sql<number>`count(*)` })
+          .from(t.cohortWeeks)
+          .where(eq(t.cohortWeeks.cohortId, enrollment.cohortId))
+          .get()?.n ?? 0;
+      const progress =
+        db
+          .select({ n: sql<number>`count(*)` })
+          .from(t.weekProgress)
+          .innerJoin(
+            t.cohortWeeks,
+            eq(t.weekProgress.cohortWeekId, t.cohortWeeks.id),
+          )
+          .where(
+            and(
+              eq(t.weekProgress.enrollmentId, enrollment.id),
+              eq(t.cohortWeeks.cohortId, enrollment.cohortId),
+            ),
+          )
+          .get()?.n ?? 0;
       return {
         id: enrollment.id,
         reference: enrollment.ref,
@@ -253,7 +266,11 @@ r.get("/enrollments", requireUserSession, (req, res) => {
               startDate: cohort.startDate,
             }
           : null,
-        progress: { completedWeeks: progress, totalWeeks: total },
+        progress: {
+          completedWeeks: progress,
+          totalWeeks: total,
+          courseCompleted: total > 0 && progress === total,
+        },
       };
     });
   res.json({ items: enrollments });
@@ -282,17 +299,36 @@ r.patch(
       return res.status(409).json({ error: "Progress is available after approval." });
     const weekId = req.body?.weekId;
     const completed = req.body?.completed;
-    if (
-      typeof weekId !== "string" ||
-      !detail.weeks.some((week: { id: string }) => week.id === weekId) ||
-      typeof completed !== "boolean"
-    )
+    const week =
+      typeof weekId === "string"
+        ? db
+            .select({
+              cohortWeekId: t.cohortWeeks.id,
+              unlockAt: t.cohortWeeks.unlockAt,
+            })
+            .from(t.cohortWeeks)
+            .innerJoin(
+              t.courseWeeks,
+              eq(t.cohortWeeks.courseWeekId, t.courseWeeks.id),
+            )
+            .innerJoin(t.enrollments, eq(t.enrollments.cohortId, t.cohortWeeks.cohortId))
+            .where(
+              and(
+                eq(t.enrollments.id, detail.id),
+                eq(t.courseWeeks.key, weekId),
+              ),
+            )
+            .get()
+        : undefined;
+    if (!week || typeof completed !== "boolean")
       return res.status(400).json({ error: "Choose a valid course week." });
+    if (completed && week.unlockAt && Date.parse(week.unlockAt) > Date.now())
+      return res.status(409).json({ error: "This week is not unlocked yet." });
     if (completed) {
       db.insert(t.weekProgress)
         .values({
           enrollmentId: detail.id,
-          weekId,
+          cohortWeekId: week.cohortWeekId,
           completedAt: Date.now(),
         })
         .onConflictDoNothing()
@@ -302,7 +338,7 @@ r.patch(
         .where(
           and(
             eq(t.weekProgress.enrollmentId, detail.id),
-            eq(t.weekProgress.weekId, weekId),
+            eq(t.weekProgress.cohortWeekId, week.cohortWeekId),
           ),
         )
         .run();

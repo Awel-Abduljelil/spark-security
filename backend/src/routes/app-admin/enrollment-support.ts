@@ -27,6 +27,7 @@ export function cohortView(c: any) {
     courseSlug: c.course_slug,
     label: c.label,
     startDate: c.startDate ?? "",
+    deadline: c.deadline ?? null,
     totalSeats: c.totalSeats,
     priceEtb: c.priceEtb,
     schedule: c.schedule,

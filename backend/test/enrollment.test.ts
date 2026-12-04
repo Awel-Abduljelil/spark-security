@@ -27,13 +27,21 @@ test("prepare a published course and exercise enrollment validation", async () =
     status: "published",
     level: "Beginner",
     language: "en",
-    price: 1800,
-    discount: 300,
-    seats: 1,
-    enrollmentOpen: true,
+    objectives: ["Practice safe enrollment"],
+    topics: ["Local lab"],
+    skills: ["Testing"],
   });
   assert.equal(course.status, 200);
   courseId = course.json.id;
+  const cohort = await call("POST", "/api/app/admin/cohorts", {
+    courseSlug: "feature-course",
+    label: "Enrollment Cohort",
+    startDate: "2026-11-20",
+    totalSeats: 1,
+    priceEtb: 300,
+    isOpen: true,
+  });
+  assert.equal(cohort.status, 201);
   setCookie("");
 
   assert.equal(

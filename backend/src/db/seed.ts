@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
-import { db, transaction } from "./client.js";
+import { db } from "./client.js";
 import {
   admins,
+  courseWeeks,
   courses,
   cohorts,
   faqs,
@@ -13,6 +14,10 @@ import { hashPassword } from "../lib/password.js";
 import { DEFAULT_SETTINGS } from "./seed-data.js";
 import { SAMPLE_COURSES } from "./courseSeed.js";
 import { SAMPLE_FAQS } from "./faqSeed.js";
+import {
+  replaceCourseContent,
+  syncCohortWeeks,
+} from "../repositories/courseContent.js";
 export function seed() {
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS))
     db.insert(settings).values({ key, value }).onConflictDoNothing().run();
@@ -57,36 +62,71 @@ export function seed() {
       })
       .run();
   }
+  const samples = new Map(
+    SAMPLE_COURSES.map((sample) => [sample.course.slug, sample]),
+  );
   if (!db.select().from(courses).limit(1).get()) {
-    db.insert(courses).values(SAMPLE_COURSES).run();
-  }
-  transaction(() => {
-    for (const course of db.select().from(courses).all()) {
-      if (
-        !db
-          .select()
-          .from(cohorts)
-          .where(eq(cohorts.courseId, course.id))
-          .limit(1)
-          .get()
-      )
-        db.insert(cohorts)
-          .values({
-            courseId: course.id,
-            totalSeats: course.seats ?? 0,
-            priceEtb:
-              course.discount &&
-              course.discount > 0 &&
-              course.discount < course.price
-                ? course.discount
-                : course.price,
-            schedule: course.schedule,
-            isOpen: course.enrollmentOpen,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-          })
-          .run();
+    for (const sample of SAMPLE_COURSES) {
+      const course = db
+        .insert(courses)
+        .values(sample.course)
+        .returning()
+        .get();
+      replaceCourseContent(course.id, sample.content, [], sample.skills);
+      const cohort = db
+        .insert(cohorts)
+        .values({
+          ...sample.cohort,
+          courseId: course.id,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        })
+        .returning({ id: cohorts.id })
+        .get();
+      syncCohortWeeks(cohort.id, course.id);
     }
-  });
+  }
+  for (const course of db.select().from(courses).all()) {
+    const sample = samples.get(course.slug);
+    if (
+      sample &&
+      !db
+        .select()
+        .from(courseWeeks)
+        .where(eq(courseWeeks.courseId, course.id))
+        .limit(1)
+        .get()
+    )
+      replaceCourseContent(course.id, sample.content, [], sample.skills);
+    const existingCohort = db
+      .select()
+      .from(cohorts)
+      .where(eq(cohorts.courseId, course.id))
+      .limit(1)
+      .get();
+    if (!existingCohort) {
+      const cohort = db
+        .insert(cohorts)
+        .values({
+          courseId: course.id,
+          totalSeats: sample?.cohort.totalSeats ?? 0,
+          priceEtb: sample?.cohort.priceEtb ?? null,
+          schedule: sample?.cohort.schedule ?? null,
+          isOpen: sample?.cohort.isOpen ?? 1,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        })
+        .returning({ id: cohorts.id })
+        .get();
+      syncCohortWeeks(cohort.id, course.id);
+    } else {
+      for (const cohort of db
+        .select({ id: cohorts.id })
+        .from(cohorts)
+        .where(eq(cohorts.courseId, course.id))
+        .all())
+        syncCohortWeeks(cohort.id, course.id);
+    }
+  }
 }
 if (import.meta.url === `file://${process.argv[1]}`) seed();

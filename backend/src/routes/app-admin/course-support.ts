@@ -1,30 +1,24 @@
-import { parseJsonList as parseJ } from "../../lib/validation.js";
 import { normalizeWeekIds } from "../../lib/courseContent.js";
+import { readCourseContent } from "../../repositories/courseContent.js";
 
 export function contentOf(c: any) {
-  try {
-    const x = JSON.parse(c.contentJson || "{}");
-    if (
-      ["outcomes", "weeks", "requirements", "audience", "instructors"].every(
-        (k) => Array.isArray(x[k]),
-      )
-    )
-      return normalizeWeekIds(x);
-  } catch {}
-  const topics = parseJ(c.topics);
+  const content = readCourseContent(c.id);
   return {
-    outcomes: parseJ(c.objectives),
-    weeks: topics.length
-      ? [{ id: "week-1", title: "Course topics", topics }]
-      : [],
-    requirements: parseJ(c.prereqs),
-    audience: parseJ(c.audience),
-    instructors: c.instructor
-      ? [{ name: c.instructor, role: "Instructor", bio: "" }]
-      : [],
+    outcomes: content.outcomes,
+    weeks: content.weeks,
+    requirements: content.requirements,
+    audience: content.audience,
+    instructors: content.instructors.map(({ name, role, bio, photo }) => ({
+      name,
+      role,
+      bio,
+      photo,
+    })),
   };
 }
+
 export function courseView(c: any) {
+  const content = readCourseContent(c.id);
   return {
     slug: c.slug,
     title: c.title,
@@ -39,60 +33,82 @@ export function courseView(c: any) {
     tag: c.tag || null,
     description: c.description || "",
     cover: c.cover || null,
-    skills: parseJ(c.skills),
-    content: contentOf(c),
+    skills: content.skills,
+    content: {
+      outcomes: content.outcomes,
+      weeks: content.weeks,
+      requirements: content.requirements,
+      audience: content.audience,
+      instructors: content.instructors,
+    },
     platform: c.format || null,
     language: c.language || "en",
     cohortsPerYear: c.cohortsPerYear ?? null,
   };
 }
+
+function isStringList(x: any, max = 60) {
+  return (
+    Array.isArray(x) &&
+    x.length <= max &&
+    x.every((y) => typeof y === "string" && y.trim().length > 0)
+  );
+}
+
 export function validContent(c: any) {
   if (
     !c ||
     !Array.isArray(c.outcomes) ||
     !Array.isArray(c.weeks) ||
     !Array.isArray(c.requirements) ||
-    !Array.isArray(c.audience) ||
-    !Array.isArray(c.instructors)
+    !Array.isArray(c.audience)
   )
     return false;
-  const list = (x: any) =>
-    Array.isArray(x) && x.length <= 60 && x.every((y) => typeof y === "string");
   return (
-    list(c.outcomes) &&
-    list(c.requirements) &&
-    list(c.audience) &&
+    isStringList(c.outcomes) &&
+    isStringList(c.requirements) &&
+    isStringList(c.audience) &&
     c.weeks.every(
       (w: any) =>
         w &&
-        (w.id == null || (typeof w.id === "string" && w.id.trim().length <= 80)) &&
+        (w.id == null ||
+          (typeof w.id === "string" && w.id.trim().length <= 80)) &&
         typeof w.title === "string" &&
-        list(w.topics),
-    ) &&
-    c.instructors.every(
-      (i: any) =>
-        i &&
-        typeof i.name === "string" &&
-        typeof i.role === "string" &&
-        typeof i.bio === "string" &&
-        (i.photo == null || typeof i.photo === "string"),
+        w.title.trim().length > 0 &&
+        isStringList(w.topics),
     )
   );
 }
+
 export function courseValues(input: any, slug?: string) {
-  const content = input.content;
+  const content = normalizeWeekIds(input.content);
   if (
     !validContent(content) ||
     !Array.isArray(input.skills) ||
-    input.skills.length > 60
+    input.skills.length > 60 ||
+    !input.skills.every((s: any) => typeof s === "string")
   )
     return { error: "Enter valid course content and skills." };
-  const normalizedContent = normalizeWeekIds(content);
   if (
-    new Set(normalizedContent.weeks.map((week: { id: string }) => week.id))
-      .size !== normalizedContent.weeks.length
+    new Set(content.weeks.map((week: { id: string }) => week.id)).size !==
+    content.weeks.length
   )
     return { error: "Course week IDs must be unique." };
+  const rawInstructorIds = Array.isArray(input.instructorIds)
+    ? input.instructorIds
+    : Array.isArray(content.instructors)
+      ? content.instructors.map((i: any) => Number(i?.id))
+      : [];
+  if (
+    !rawInstructorIds.every(
+      (id: any) => Number.isSafeInteger(Number(id)) && Number(id) > 0,
+    )
+  )
+    return { error: "Choose valid mentor profiles for instructors." };
+  const instructorIds = rawInstructorIds.map((id: any) => Number(id));
+  if (new Set(instructorIds).size !== instructorIds.length)
+    return { error: "Choose each mentor only once." };
+
   const v: any = {
     title: String(input.title || "")
       .trim()
@@ -118,21 +134,16 @@ export function courseValues(input: any, slug?: string) {
     format: String(input.platform || "")
       .trim()
       .slice(0, 120),
-    instructor: content.instructors[0]?.name || "",
-    objectives: JSON.stringify(content.outcomes),
-    topics: JSON.stringify(content.weeks.flatMap((w: any) => w.topics)),
-    prereqs: JSON.stringify(content.requirements),
-    audience: JSON.stringify(content.audience),
-    contentJson: JSON.stringify(normalizedContent),
     sessions: Number(input.sessions) || 0,
     labs: Number(input.labs) || 0,
     tag: String(input.tag || "")
       .trim()
       .slice(0, 60),
-    skills: JSON.stringify(input.skills),
     language: input.language ?? "en",
     cohortsPerYear:
-      input.cohortsPerYear == null ? null : Number(input.cohortsPerYear),
+      input.cohortsPerYear == null || input.cohortsPerYear === ""
+        ? null
+        : Number(input.cohortsPerYear),
     sort: Number(input.sortOrder) || 0,
   };
   if (!v.title || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(v.slug))
@@ -143,16 +154,31 @@ export function courseValues(input: any, slug?: string) {
     return { error: "Invalid course level." };
   if (!["en", "om", "am"].includes(v.language))
     return { error: "Language must be en, om, or am." };
-  for (const k of ["sessions", "labs", "cohortsPerYear", "sort"])
-    if (v[k] != null && (!Number.isSafeInteger(v[k]) || v[k] < 0))
+  for (const k of ["sessions", "labs", "sort"]) {
+    if (!Number.isSafeInteger(v[k]) || v[k] < 0)
       return { error: `Invalid ${k} value.` };
+  }
+  if (
+    v.cohortsPerYear != null &&
+    (!Number.isSafeInteger(v.cohortsPerYear) || v.cohortsPerYear < 0)
+  )
+    return { error: "Invalid cohortsPerYear value." };
   if (v.cover && !/^(https:\/\/|\/media\/)/.test(v.cover))
     return { error: "Course cover must be an HTTPS URL or a media upload." };
-  if (
-    content.instructors.some(
-      (i: any) => i.photo && !/^(https:\/\/|\/media\/)/.test(i.photo),
-    )
-  )
-    return { error: "Instructor photos must be HTTPS URLs or media uploads." };
-  return { value: v };
+
+  return {
+    value: v,
+    content: {
+      outcomes: content.outcomes.map((x: string) => x.trim()),
+      weeks: content.weeks.map((w: any) => ({
+        id: String(w.id).trim(),
+        title: String(w.title).trim(),
+        topics: w.topics.map((x: string) => x.trim()),
+      })),
+      requirements: content.requirements.map((x: string) => x.trim()),
+      audience: content.audience.map((x: string) => x.trim()),
+    },
+    instructorIds,
+    skills: input.skills.map((x: string) => x.trim()).filter(Boolean),
+  };
 }

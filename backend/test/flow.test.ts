@@ -14,6 +14,8 @@ const { app } = await import('../src/app.js');
 const { closeDatabase } = await import('../src/db/client.js');
 let server, base, cookie = '';
 let REF = '';
+let mentorId = 0;
+let mentorPhoto = '';
 let abelCookie = '';
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
 
@@ -88,6 +90,8 @@ test('mentor admin validates links, uploads photos, audits changes, and publishe
   assert.equal(first.status, 200);
   assert.equal(second.status, 200);
   assert.equal(hidden.status, 200);
+  mentorId = first.json.id;
+  mentorPhoto = photo.json.url;
 
   const adminMentors = await call('GET', '/api/admin/mentors');
   assert.deepEqual(adminMentors.json.map((mentor) => mentor.name).slice(0, 3), [
@@ -108,8 +112,11 @@ test('draft courses are hidden; publishing exposes them; discount rules enforced
   assert.equal((await call('GET', '/api/site')).json.courses.length, 0);
   const list = (await call('GET', '/api/admin/courses')).json;
   const c = list.find((x) => x.slug === 'web-penetration-testing');
-  assert.equal((await call('PUT', `/api/admin/courses/${c.id}`, { ...c, status: 'published', discount: 4000 })).status, 400);
-  assert.equal((await call('PUT', `/api/admin/courses/${c.id}`, { ...c, status: 'published', seats: 1 })).status, 200);
+  assert.equal((await call('PUT', `/api/admin/courses/${c.id}`, { ...c, status: 'published', level: 'Expert' })).status, 400);
+  assert.equal((await call('PUT', `/api/admin/courses/${c.id}`, { ...c, status: 'published' })).status, 200);
+  const seededCohorts = (await call('GET', '/api/app/admin/cohorts?courseSlug=web-penetration-testing')).json;
+  assert.equal(seededCohorts.length, 1);
+  assert.equal((await call('PATCH', `/api/app/admin/cohorts/${seededCohorts[0].id}`, { totalSeats: 1 })).status, 200);
   const pub = (await call('GET', '/api/site')).json.courses;
   assert.equal(pub.length, 1); assert.equal(pub[0].amount, 2200); assert.equal(pub[0].open, true);
 });
@@ -227,7 +234,6 @@ test('React API integrates courses, cohorts, enrollment, and admin workflows', a
     weeks: [{ title: 'Foundations', topics: ['Set up a local lab'] }],
     requirements: ['A computer'],
     audience: ['New learners'],
-    instructors: [{ name: 'Spark Team', role: 'Instructor', bio: 'Training team', photo: '/media/instructor.webp' }],
   };
   const created = await call('POST', '/api/app/admin/courses', {
     slug: 'react-api-integration',
@@ -243,6 +249,7 @@ test('React API integrates courses, cohorts, enrollment, and admin workflows', a
     cover: '/media/course-cover.webp',
     skills: ['Lab setup'],
     content,
+    instructorIds: mentorId ? [mentorId] : [],
     platform: 'Online',
     cohortsPerYear: 2,
   });
@@ -252,9 +259,9 @@ test('React API integrates courses, cohorts, enrollment, and admin workflows', a
   const featuredCard = (await call('GET', '/api/app/courses?lang=en')).json
     .find((course) => course.slug === 'react-api-integration');
   assert.equal(featuredCard.cover, '/media/course-cover.webp');
-  assert.equal(featuredCard.priceEtb, 0);
-  assert.equal(featuredCard.discountPriceEtb, null);
-  assert.equal(featuredCard.enrollmentOpen, false);
+  assert.equal(featuredCard.nextCohort, null);
+  assert.equal('discountPriceEtb' in featuredCard, false);
+  assert.equal('enrollmentOpen' in featuredCard, false);
 
   assert.equal((await call('PATCH', '/api/app/admin/courses/react-api-integration', {
     language: 'invalid',
@@ -278,6 +285,7 @@ test('React API integrates courses, cohorts, enrollment, and admin workflows', a
     description: 'A practical Amharic language course.',
     skills: ['Foundations'],
     content,
+    instructorIds: mentorId ? [mentorId] : [],
     language: 'am',
   });
   assert.equal(amharicCourse.status, 201);
@@ -297,7 +305,7 @@ test('React API integrates courses, cohorts, enrollment, and admin workflows', a
   assert.ok(amharicCourses.every((course) => course.language !== 'om'));
   assert.equal((await call('GET', '/api/app/courses?lang=xx')).status, 400);
   assert.equal(created.json.cover, '/media/course-cover.webp');
-  assert.equal(created.json.content.instructors[0].photo, '/media/instructor.webp');
+  assert.equal(created.json.content.instructors[0].photo, mentorPhoto);
 
   const cohort = await call('POST', '/api/app/admin/cohorts', {
     courseSlug: 'react-api-integration',
@@ -318,7 +326,7 @@ test('React API integrates courses, cohorts, enrollment, and admin workflows', a
   const publicDetail = (await call('GET', '/api/app/courses/react-api-integration')).json;
   assert.equal(publicDetail.content.weeks[0].topics[0], 'Set up a local lab');
   assert.equal(publicDetail.cover, '/media/course-cover.webp');
-  assert.equal(publicDetail.content.instructors[0].photo, '/media/instructor.webp');
+  assert.equal(publicDetail.content.instructors[0].photo, mentorPhoto);
   assert.equal((await call('GET', '/api/app/cohorts/react-api-integration')).json.id, cohort.json.id);
 
   const form = new FormData();

@@ -148,8 +148,6 @@ test("legacy admin CRUD, validation, publication, and settings filtering", async
     status: "draft",
     level: "Beginner",
     language: "en",
-    price: 1800,
-    enrollmentOpen: true,
     objectives: ["Understand the fundamentals"],
     topics: ["Local lab"],
     skills: ["Testing"],
@@ -160,20 +158,25 @@ test("legacy admin CRUD, validation, publication, and settings filtering", async
   assert.deepEqual(created.json.objectives, draft.objectives);
   assert.equal((await call("POST", "/api/admin/courses", draft)).status, 409);
 
-  const invalidDiscount = await call("PUT", `/api/admin/courses/${created.json.id}`, {
+  const invalidLevel = await call("PUT", `/api/admin/courses/${created.json.id}`, {
     ...created.json,
-    discount: 1800,
+    level: "Expert",
   });
-  assert.equal(invalidDiscount.status, 400);
+  assert.equal(invalidLevel.status, 400);
   const published = await call("PUT", `/api/admin/courses/${created.json.id}`, {
     ...created.json,
     status: "published",
-    price: 1800,
-    discount: 300,
-    seats: null,
-    enrollmentOpen: true,
   });
   assert.equal(published.status, 200);
+  const cohort = await call("POST", "/api/app/admin/cohorts", {
+    courseSlug: "feature-course",
+    label: "Legacy Cohort",
+    startDate: "2026-11-20",
+    totalSeats: 0,
+    priceEtb: 300,
+    isOpen: true,
+  });
+  assert.equal(cohort.status, 201);
   assert.equal((await call("GET", "/api/courses/feature-course")).json.amount, 300);
   assert.equal((await call("GET", "/api/admin/courses/999999")).status, 404);
   assert.equal(

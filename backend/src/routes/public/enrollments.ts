@@ -8,12 +8,7 @@ import { createRateLimit } from "../../middleware/rateLimit.js";
 import { sniffFileType } from "../../lib/fileValidation.js";
 import { removeReceipt, storeReceipt } from "../../lib/storage.js";
 import { trimmedText as str } from "../../lib/validation.js";
-import {
-  effective,
-  legacyCourse,
-  avail,
-  duplicateMessage,
-} from "../../lib/courseQueries.js";
+import { avail, duplicateMessage } from "../../lib/courseQueries.js";
 import { countApprovedSeats as cohortSeats } from "../../repositories/cohort.js";
 import { hasActiveDuplicate } from "../../repositories/enrollment.js";
 import { requireUserSession } from "../../middleware/userSession.js";
@@ -55,8 +50,7 @@ export function mountEnrollments(r: Router) {
             )
             .get();
         if (!course) return s.status(404).json({ error: "Course not found" });
-        const c = legacyCourse(course),
-          fullName = q.user!.fullName,
+        const fullName = q.user!.fullName,
           username = str(b.username, 24).toLowerCase(),
           email = q.user!.email,
           phone = q.user!.phone,
@@ -101,31 +95,17 @@ export function mountEnrollments(r: Router) {
           return s
             .status(409)
             .json({ error: duplicateMessage, code: "already_registered" });
-        if (!c.open)
+        if (!cohort)
           return s
             .status(409)
             .json({ error: "Enrollment is closed for this course." });
         if (
-          cohort &&
-          (!cohort.isOpen ||
-            (cohort.totalSeats > 0 &&
-              cohortSeats(cohort.id) >= cohort.totalSeats))
+          !cohort.isOpen ||
+          (cohort.totalSeats > 0 && cohortSeats(cohort.id) >= cohort.totalSeats)
         )
           return s
             .status(409)
             .json({ error: "Enrollment is closed or this cohort is full." });
-        if (
-          !cohort &&
-          db
-            .select()
-            .from(t.cohorts)
-            .where(eq(t.cohorts.courseId, course.id))
-            .limit(1)
-            .get()
-        )
-          return s
-            .status(409)
-            .json({ error: "Enrollment is closed or all cohorts are full." });
         const receiptType = b.receiptType === "link" ? "link" : "upload";
         let link: string | null = null,
           ext: string | null = null;
@@ -148,7 +128,7 @@ export function mountEnrollments(r: Router) {
             });
         const ref = "SPK-" + crypto.randomBytes(5).toString("hex").toUpperCase(),
           file = ext ? storeReceipt(q.file!.buffer, ext) : null;
-        const amount = cohort?.priceEtb ?? effective(course);
+        const amount = cohort.priceEtb ?? 0;
         let id: number;
         try {
           if (duplicate()) throw new Error("DUP");
@@ -157,7 +137,7 @@ export function mountEnrollments(r: Router) {
             .values({
               ref,
               courseId: course.id,
-              cohortId: cohort?.id ?? null,
+              cohortId: cohort.id,
               userId: q.user!.id,
               fullName,
               email,
@@ -184,7 +164,7 @@ export function mountEnrollments(r: Router) {
         s.status(201).json({
           id,
           ref,
-          course: c.title,
+          course: course.title,
           amount,
           status: "pending",
           createdAt: Date.now(),
@@ -193,7 +173,7 @@ export function mountEnrollments(r: Router) {
           q.user!.id,
           "enrollment_submitted",
           "Enrollment received",
-          `Your enrollment for ${c.title} has been received and is pending review.`,
+          `Your enrollment for ${course.title} has been received and is pending review.`,
           `/account/enrollments/${id}`,
         );
       }),

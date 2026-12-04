@@ -5,6 +5,7 @@ import * as t from "../../db/schema.js";
 import { findCourseBySlug as courseBySlug } from "../../repositories/course.js";
 import { bad, log } from "./shared.js";
 import { cohortQuery, cohortView } from "./enrollment-support.js";
+import { syncCohortWeeks } from "../../repositories/courseContent.js";
 
 export function mountCohorts(r: Router) {
   r.get("/cohorts", (q, s) => {
@@ -55,6 +56,10 @@ export function mountCohorts(r: Router) {
             .trim()
             .slice(0, 120) || null,
         startDate: date,
+        deadline:
+          b.deadline == null || String(b.deadline).trim() === ""
+            ? null
+            : String(b.deadline).trim().slice(0, 10),
         totalSeats: seats,
         priceEtb: price,
         schedule:
@@ -67,6 +72,7 @@ export function mountCohorts(r: Router) {
       })
       .returning({ id: t.cohorts.id })
       .get().id;
+    syncCohortWeeks(id, course.id);
     log(q, "cohort_created", `cohorts:${id}`, course.slug);
     s.status(201).json(cohortView(cohortQuery(id)));
   });
@@ -94,10 +100,26 @@ export function mountCohorts(r: Router) {
       (!Number.isInteger(price) || price < 0 || price > 1000000)
     )
       return bad(s, "Price must be an integer from 0 to 1,000,000 ETB.");
+    if (course.id !== old.courseId) {
+      const hasEnrollments = db
+        .select({ id: t.enrollments.id })
+        .from(t.enrollments)
+        .where(eq(t.enrollments.cohortId, id))
+        .limit(1)
+        .get();
+      if (hasEnrollments)
+        return bad(s, "Cannot change the course of a cohort with enrollments.", 409);
+    }
     db.update(t.cohorts)
       .set({
         courseId: course.id,
         startDate: date || null,
+        deadline:
+          b.deadline === undefined
+            ? old.deadline
+            : b.deadline == null || String(b.deadline).trim() === ""
+              ? null
+              : String(b.deadline).trim().slice(0, 10),
         totalSeats: seats,
         priceEtb: price,
         label:
@@ -113,6 +135,7 @@ export function mountCohorts(r: Router) {
       })
       .where(eq(t.cohorts.id, id))
       .run();
+    syncCohortWeeks(id, course.id);
     log(q, "cohort_updated", `cohorts:${id}`, course.slug);
     s.json(cohortView(cohortQuery(id)));
   });

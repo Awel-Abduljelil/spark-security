@@ -16,15 +16,10 @@ const content = {
   weeks: [{ title: "Foundations", topics: ["Set up a local lab"] }],
   requirements: ["A computer"],
   audience: ["New learners"],
-  instructors: [
-    {
-      name: "Feature Team",
-      role: "Instructor",
-      bio: "Practical security educators.",
-      photo: "/media/instructor.webp",
-    },
-  ],
 };
+
+let instructorId = 0;
+let foreignCohortId = 0;
 
 function courseBody(slug: string, language: string) {
   return {
@@ -40,13 +35,12 @@ function courseBody(slug: string, language: string) {
     cover: "/media/course-cover.webp",
     skills: ["Lab setup"],
     content,
+    instructorIds: instructorId ? [instructorId] : [],
     language,
     platform: "Online",
     cohortsPerYear: 2,
   };
 }
-
-let foreignCohortId = 0;
 
 test("React admin authentication and course CRUD/language filtering", async () => {
   setCookie("");
@@ -74,6 +68,15 @@ test("React admin authentication and course CRUD/language filtering", async () =
   );
 
   await login();
+  const mentor = await call("POST", "/api/admin/mentors", {
+    name: "Feature Team",
+    role: "Instructor",
+    bio: "Practical security educators.",
+    photo: "/media/instructor.webp",
+    published: true,
+  });
+  assert.equal(mentor.status, 200);
+  instructorId = mentor.json.id;
   assert.equal(
     (await call("GET", "/api/app/admin/me")).json.email,
     "admin@sparksecurity.local",

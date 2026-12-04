@@ -4,6 +4,7 @@ import {
   integer,
   index,
   uniqueIndex,
+  primaryKey,
 } from "drizzle-orm/sqlite-core";
 
 export const admins = sqliteTable("admins", {
@@ -76,30 +77,69 @@ export const courses = sqliteTable("courses", {
   level: text("level").notNull().default("Beginner"),
   duration: text("duration"),
   format: text("format"),
-  instructor: text("instructor"),
-  schedule: text("schedule"),
   cover: text("cover"),
-  price: integer("price").notNull().default(0),
-  discount: integer("discount"),
-  seats: integer("seats"),
-  deadline: text("deadline"),
-  enrollmentOpen: integer("enrollment_open").notNull().default(1),
   status: text("status").notNull().default("draft"),
-  objectives: text("objectives").notNull().default("[]"),
-  topics: text("topics").notNull().default("[]"),
-  prereqs: text("prereqs").notNull().default("[]"),
-  audience: text("audience").notNull().default("[]"),
   sort: integer("sort").notNull().default(0),
   sessions: integer("sessions").notNull().default(0),
   labs: integer("labs").notNull().default(0),
   tag: text("tag"),
-  skills: text("skills").notNull().default("[]"),
-  contentJson: text("content_json").notNull().default("{}"),
   language: text("language").notNull().default("en"),
   cohortsPerYear: integer("cohorts_per_year"),
   createdAt: integer("created_at").notNull().$defaultFn(() => Date.now()),
   updatedAt: integer("updated_at").notNull().$defaultFn(() => Date.now()),
 });
+export const courseWeeks = sqliteTable(
+  "course_weeks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    courseId: integer("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    title: text("title").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("course_weeks_course_key").on(table.courseId, table.key),
+    index("course_weeks_course_sort").on(table.courseId, table.sortOrder),
+  ],
+);
+export const courseWeekTopics = sqliteTable(
+  "course_week_topics",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    courseWeekId: integer("course_week_id")
+      .notNull()
+      .references(() => courseWeeks.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("course_week_topics_week_sort").on(
+      table.courseWeekId,
+      table.sortOrder,
+    ),
+  ],
+);
+export const courseContentItems = sqliteTable(
+  "course_content_items",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    courseId: integer("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    text: text("text").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [
+    index("course_content_items_course_kind_sort").on(
+      table.courseId,
+      table.kind,
+      table.sortOrder,
+    ),
+  ],
+);
 export const mentors = sqliteTable("mentors", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
@@ -113,6 +153,22 @@ export const mentors = sqliteTable("mentors", {
   published: integer("published").notNull().default(0),
   sort: integer("sort").notNull().default(0),
 });
+export const courseInstructors = sqliteTable(
+  "course_instructors",
+  {
+    courseId: integer("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    mentorId: integer("mentor_id")
+      .notNull()
+      .references(() => mentors.id, { onDelete: "cascade" }),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.courseId, table.mentorId] }),
+    index("course_instructors_course_sort").on(table.courseId, table.sortOrder),
+  ],
+);
 export const faqs = sqliteTable("faqs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   question: text("question").notNull(),
@@ -143,6 +199,7 @@ export const cohorts = sqliteTable(
       .references(() => courses.id, { onDelete: "cascade" }),
     label: text("label"),
     startDate: text("start_date"),
+    deadline: text("deadline"),
     totalSeats: integer("total_seats").notNull().default(0),
     priceEtb: integer("price_etb"),
     schedule: text("schedule"),
@@ -158,6 +215,30 @@ export const cohorts = sqliteTable(
     ),
   ],
 );
+export const cohortWeeks = sqliteTable(
+  "cohort_weeks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    cohortId: integer("cohort_id")
+      .notNull()
+      .references(() => cohorts.id, { onDelete: "cascade" }),
+    courseWeekId: integer("course_week_id")
+      .notNull()
+      .references(() => courseWeeks.id, { onDelete: "cascade" }),
+    startDate: text("start_date"),
+    endDate: text("end_date"),
+    unlockAt: text("unlock_at"),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("cohort_weeks_cohort_course_week").on(
+      table.cohortId,
+      table.courseWeekId,
+    ),
+    index("cohort_weeks_cohort_sort").on(table.cohortId, table.sortOrder),
+    index("cohort_weeks_course_week").on(table.courseWeekId),
+  ],
+);
 export const enrollments = sqliteTable(
   "enrollments",
   {
@@ -166,7 +247,9 @@ export const enrollments = sqliteTable(
     courseId: integer("course_id")
       .notNull()
       .references(() => courses.id),
-    cohortId: integer("cohort_id").references(() => cohorts.id),
+    cohortId: integer("cohort_id")
+      .notNull()
+      .references(() => cohorts.id),
     userId: integer("user_id").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -193,6 +276,7 @@ export const enrollments = sqliteTable(
   (table) => [
     index("enr_status").on(table.status, table.createdAt),
     index("enr_course").on(table.courseId, table.phone),
+    index("enr_cohort_status").on(table.cohortId, table.status),
   ],
 );
 export const weekProgress = sqliteTable(
@@ -202,14 +286,16 @@ export const weekProgress = sqliteTable(
     enrollmentId: integer("enrollment_id")
       .notNull()
       .references(() => enrollments.id, { onDelete: "cascade" }),
-    weekId: text("week_id").notNull(),
+    cohortWeekId: integer("cohort_week_id")
+      .notNull()
+      .references(() => cohortWeeks.id, { onDelete: "cascade" }),
     completedAt: integer("completed_at").notNull(),
   },
   (table) => [
     index("week_progress_enrollment_id").on(table.enrollmentId),
     uniqueIndex("week_progress_enrollment_week").on(
       table.enrollmentId,
-      table.weekId,
+      table.cohortWeekId,
     ),
   ],
 );

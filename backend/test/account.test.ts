@@ -102,11 +102,20 @@ test("account enrollment ownership, progress, and notifications", async () => {
       ],
       requirements: [],
       audience: [],
-      instructors: [],
     },
+    instructorIds: [],
     language: "en",
   });
   assert.equal(course.status, 201);
+  const cohort = await call("POST", "/api/app/admin/cohorts", {
+    courseSlug: "account-progress-course",
+    label: "Account Cohort",
+    startDate: "2026-11-20",
+    totalSeats: 0,
+    priceEtb: 0,
+    isOpen: true,
+  });
+  assert.equal(cohort.status, 201);
   const student = await registerStudent({
     fullName: "Course Student",
     email: "course-student@example.test",
@@ -186,10 +195,23 @@ test("account enrollment ownership, progress, and notifications", async () => {
       "PATCH",
       `/api/app/account/enrollments/${application.json.id}/progress`,
       { weekId: "week-1", completed: false },
-    )).json.progress.completedWeeks,
-    0,
-  );
-  const notifications = await call("GET", "/api/app/account/notifications");
+     )).json.progress.completedWeeks,
+     0,
+   );
+   const partial = await call(
+     "PATCH",
+     `/api/app/account/enrollments/${application.json.id}/progress`,
+     { weekId: "week-2", completed: true },
+   );
+   assert.equal(partial.json.progress.courseCompleted, false);
+   const complete = await call(
+     "PATCH",
+     `/api/app/account/enrollments/${application.json.id}/progress`,
+     { weekId: "week-1", completed: true },
+   );
+   assert.equal(complete.json.progress.completedWeeks, 2);
+   assert.equal(complete.json.progress.courseCompleted, true);
+   const notifications = await call("GET", "/api/app/account/notifications");
   assert.equal(notifications.json.unreadCount, 2);
   assert.deepEqual(
     notifications.json.items.map((item: any) => item.type).sort(),

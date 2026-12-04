@@ -12,6 +12,7 @@ import {
   atCapacity,
 } from "./enrollment-support.js";
 import { notifyUser } from "../../lib/notifications.js";
+import { remapEnrollmentProgress } from "../../repositories/courseContent.js";
 
 export function mountManualEnrollments(r: Router) {
   r.post("/enrollments", (q: any, s) => {
@@ -47,7 +48,7 @@ export function mountManualEnrollments(r: Router) {
           username: "",
           phone: user.phone,
           telegram,
-          amount: cohort.priceEtb ?? course?.price ?? 0,
+          amount: cohort.priceEtb ?? 0,
           receiptType: "manual",
           status,
           adminNote:
@@ -84,10 +85,23 @@ export function mountManualEnrollments(r: Router) {
     if (enrollment.status === "approved" && atCapacity(cohort))
       return bad(s, "This cohort is full.", 409);
     const course = courseBySlug(cohort.course_slug);
+    if (enrollment.cohortId !== cohort.id) {
+      try {
+        remapEnrollmentProgress(enrollment.id, cohort.id);
+      } catch (error) {
+        return bad(
+          s,
+          error instanceof Error
+            ? error.message
+            : "Could not move enrollment progress.",
+          409,
+        );
+      }
+    }
     db.update(t.enrollments)
       .set({
         cohortId: cohort.id,
-        amount: cohort.priceEtb ?? course?.price ?? 0,
+        amount: cohort.priceEtb ?? 0,
       })
       .where(eq(t.enrollments.id, enrollment.id))
       .run();
