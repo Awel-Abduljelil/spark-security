@@ -48,6 +48,13 @@ function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
+function parseMessageDate(value: unknown): Date | null {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <header className="admin-topbar">
@@ -455,17 +462,20 @@ function MessagesSection() {
       {error && <p className="admin-error" role="alert">{error}</p>}
       {messages === null ? <p className="admin-loading" role="status">Loading messages...</p> : messages.length === 0 ? (
         <p className="admin-empty">No messages yet.</p>
-      ) : <div className="admin-management-messages">{messages.map((message) => (
-        <article className={`admin-management-message${message.read ? "" : " is-unread"}`} key={message.id}>
-          <header><div><strong>{message.name}</strong> · <a href={`mailto:${message.email}`}>{message.email}</a></div>
-            <time dateTime={new Date(message.created_at).toISOString()}>{new Date(message.created_at).toLocaleString()}</time></header>
-          <p>{message.body}</p>
-          <div className="admin-row-actions">
-            {!message.read && <button type="button" className="admin-management-secondary" onClick={() => void markRead(message.id)}>Mark read</button>}
-            <button type="button" className="danger" onClick={() => void remove(message)}>Delete</button>
-          </div>
-        </article>
-      ))}</div>}
+      ) : <div className="admin-management-messages">{messages.map((message) => {
+        const createdAt = parseMessageDate(message.created_at);
+        return (
+          <article className={`admin-management-message${message.read ? "" : " is-unread"}`} key={message.id}>
+            <header><div><strong>{message.name}</strong> · <a href={`mailto:${message.email}`}>{message.email}</a></div>
+              <time dateTime={createdAt?.toISOString()}>{createdAt ? createdAt.toLocaleString() : "Unknown date"}</time></header>
+            <p>{message.body}</p>
+            <div className="admin-row-actions">
+              {!message.read && <button type="button" className="admin-management-secondary" onClick={() => void markRead(message.id)}>Mark read</button>}
+              <button type="button" className="danger" onClick={() => void remove(message)}>Delete</button>
+            </div>
+          </article>
+        );
+      })}</div>}
     </section>
   );
 }

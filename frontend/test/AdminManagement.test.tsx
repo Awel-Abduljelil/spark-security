@@ -8,6 +8,7 @@ import { adminUrl } from "../src/lib/adminPath";
 import {
   getLegacySettings,
   listMentors,
+  listMessages,
   updateLegacySettings,
 } from "../src/lib/adminApi";
 
@@ -56,6 +57,7 @@ describe("merged admin management", () => {
       group_instructions: "Check Telegram",
     });
     vi.mocked(updateLegacySettings).mockResolvedValue({ ok: true });
+    vi.mocked(listMessages).mockResolvedValue([]);
     vi.mocked(listMentors).mockResolvedValue([{
       id: 1, name: "Published mentor", role: "Educator", bio: "Real profile",
       specialties: ["Security"], achievements: [], photo: "", linkedin: "", github: "",
@@ -85,5 +87,32 @@ describe("merged admin management", () => {
     renderManagement(adminUrl("/settings/mentors"));
     expect(await screen.findByText("Published mentor")).toBeTruthy();
     expect(listMentors).toHaveBeenCalled();
+  });
+
+  it("renders messages with valid and malformed timestamps without crashing", async () => {
+    vi.mocked(listMessages).mockResolvedValue([
+      {
+        id: 1,
+        name: "Ana",
+        email: "ana@example.test",
+        body: "Valid timestamp message",
+        read: 0,
+        created_at: Date.parse("2026-01-01T10:00:00Z"),
+      },
+      {
+        id: 2,
+        name: "Ben",
+        email: "ben@example.test",
+        body: "Malformed timestamp message",
+        read: 1,
+        created_at: "not-a-date" as unknown as number,
+      },
+    ]);
+    renderManagement(adminUrl("/settings/messages"));
+
+    expect(await screen.findByText("Valid timestamp message")).toBeTruthy();
+    expect(screen.getByText("Malformed timestamp message")).toBeTruthy();
+    expect(screen.getByText("Unknown date")).toBeTruthy();
+    expect(document.querySelector('time[datetime="2026-01-01T10:00:00.000Z"]')).toBeTruthy();
   });
 });

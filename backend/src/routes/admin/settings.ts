@@ -25,7 +25,19 @@ export function mountSettings(r: Router) {
   });
   r.get("/messages", (_q, s) =>
     s.json(
-      db.select().from(t.messages).orderBy(desc(t.messages.id)).limit(200).all(),
+      db
+        .select({
+          id: t.messages.id,
+          name: t.messages.name,
+          email: t.messages.email,
+          body: t.messages.body,
+          read: t.messages.read,
+          created_at: t.messages.createdAt,
+        })
+        .from(t.messages)
+        .orderBy(desc(t.messages.id))
+        .limit(200)
+        .all(),
     ),
   );
   r.put("/messages/:id/read", (q: any, s) => {

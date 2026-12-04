@@ -299,6 +299,8 @@ test("contact form spam filtering, validation, inbox lifecycle, and rate limitin
   const messages = (await call("GET", "/api/admin/messages")).json;
   assert.equal(messages.length, 3);
   const first = messages[0];
+  assert.equal(typeof first.created_at, "number");
+  assert.equal("createdAt" in first, false);
   assert.equal((await call("PUT", `/api/admin/messages/${first.id}/read`)).status, 200);
   assert.equal((await call("GET", "/api/admin/messages")).json.find(
     (message: any) => message.id === first.id,
