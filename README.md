@@ -18,7 +18,7 @@ The backend is an Express application using Drizzle ORM with SQLite. It exposes 
 - `/api/enroll` — student enrollment submission; requires a signed-in student.
 - `/api/enroll/status`, `/api/contact`, `/api/payment-methods` — public lookup, contact, and payment APIs.
 - `/api/app/admin/*` — React admin API for courses, cohorts, enrollments, and dashboard data.
-- `/api/admin/*` — legacy admin API used mainly for settings, content management, messages, audit logs, password change, TOTP, and uploads.
+- `/api/admin/*` — legacy admin API for dashboard data, course CRUD, enrollment review, settings/content management, messages, audit logs, password change, TOTP, and uploads.
 - `/media/*` — public uploaded images.
 
 The frontend is a React SPA using React Router and Axios. It calls same-origin `/api` paths by default. In development, Vite proxies `/api`, `/media`, and `/legacy-admin` to the backend. In production, the backend can also serve `../frontend/dist` directly when that build exists.
@@ -32,8 +32,8 @@ The backend can be started independently as an API, or used to serve the compile
 On startup, the backend:
 
 1. Opens the SQLite database and prepares data directories.
-2. Runs Drizzle migrations automatically.
-3. Seeds default settings and sample content if missing.
+2. Runs the checked-in Drizzle baseline migration automatically.
+3. Seeds default settings, draft sample courses, cohorts, normalized course content, and cohort weeks if missing.
 4. Creates an initial admin if the admin table is empty.
 5. Applies global security headers and JSON parsing.
 6. Mounts public and admin API routers.
@@ -41,7 +41,7 @@ On startup, the backend:
 8. Optionally serves the compiled frontend and SPA fallback.
 9. Starts the HTTP server and installs graceful shutdown handlers.
 
-Key files: `backend/src/index.ts:7`, `backend/src/app.ts:13`, `backend/src/db/client.ts:11`, `backend/src/db/seed.ts:16`.
+Key files: `backend/src/index.ts:7`, `backend/src/app.ts:14`, `backend/src/db/client.ts:11`, `backend/src/db/seed.ts:21`.
 
 ### 2. Public browsing flow
 
@@ -71,7 +71,7 @@ Students need an account before enrolling:
 4. The student enters a Telegram username, selects a course/cohort, consents, and provides a receipt upload or HTTPS receipt link.
 5. The frontend posts multipart form data to `POST /api/enroll`; the backend requires the student session, uses account identity for the enrollment snapshot, checks course/cohort capacity and duplicates, and stores the receipt.
 6. A unique reference is saved with `pending` status. The account receives an in-app notification and shows the enrollment in its dashboard.
-7. An admin reviews the enrollment. Approving, rejecting/removing, moving, or manually approving an enrollment generates an in-app notification. Account holders can view the status and, after approval, track completion by course week.
+7. An admin reviews the enrollment. Approving, rejecting/removing, moving, or manually approving an enrollment generates an in-app notification. Account holders can view the status and, after approval, track completion by cohort week.
 8. The public `POST /api/enroll/status` lookup by reference and phone remains available for now.
 
 Key files: `frontend/src/components/enroll/EnrollForm.tsx:140`, `frontend/src/lib/api.ts:82`, `backend/src/routes/public/enrollments.ts:25`, `backend/src/routes/public/enrollment-status.ts:11`.
@@ -80,9 +80,9 @@ Key files: `frontend/src/components/enroll/EnrollForm.tsx:140`, `frontend/src/li
 
 The account UI is available at `/login`, `/register`, and `/account/*`. Registration accepts full name, email, phone, and password, then signs the student in. Emails are unique and normalized to lowercase; the profile shows email read-only while name and phone remain editable for future enrollment snapshots. Passwords require at least 10 characters with lowercase, uppercase, and a number; changing a password revokes other student sessions.
 
-Account APIs include profile and password management, scoped enrollment list/detail/progress, and notification list/read operations. Week progress can be changed only for an approved enrollment and a week present in the course content. Email verification and password reset are not implemented.
+Account APIs include profile and password management, scoped enrollment list/detail/progress, and notification list/read operations. Week progress can be changed only for an approved enrollment and an unlocked week in that enrollment's cohort. Course completion is derived when every cohort week is completed. Email verification and password reset are not implemented.
 
-Student routes use `requireUserSession`, a hashed opaque token, the `uid` cookie, CSRF headers for mutations, and per-IP/email rate limiting for authentication. Student sessions expire after five days and are cleaned up during validation. Students cannot use `uid` to access admin APIs, and admin `sid` sessions cannot authorize student routes.
+Student account routes use `requireUserSession`, a hashed opaque token, the `uid` cookie, CSRF headers for account mutations, and per-IP/email rate limiting for authentication. The public `POST /api/enroll` route requires a student session but does not require the CSRF header. Student sessions expire after five days and are cleaned up during validation. Students cannot use `uid` to access admin APIs, and admin `sid` sessions cannot authorize student routes.
 
 ### 5. Admin authentication flow
 
@@ -114,7 +114,7 @@ After authentication, admins can:
 - Change password and configure TOTP.
 - View audit logs.
 
-Course and cohort administration uses `/api/app/admin/*`. Website/content/security management still uses legacy `/api/admin/*`.
+React-admin course, cohort, and enrollment workflows use `/api/app/admin/*`. Legacy `/api/admin/*` endpoints still provide dashboard data, course CRUD, enrollment review, website/content/security management, messages, and audit logs.
 
 Key files: `frontend/src/pages/admin/AdminEnrollments.tsx`, `frontend/src/pages/admin/AdminCourses.tsx`, `frontend/src/pages/admin/AdminCohorts.tsx`, `frontend/src/pages/admin/AdminManagement.tsx`.
 
@@ -125,27 +125,28 @@ Key files: `frontend/src/pages/admin/AdminEnrollments.tsx`, `frontend/src/pages/
 | Component | Responsibility |
 |---|---|
 | `backend/src/index.ts:7` | Process entrypoint. Starts the HTTP server and handles `SIGTERM`/`SIGINT` shutdown, including closing the server and database. |
-| `backend/src/app.ts:16` | Builds the Express app. Runs migrations and seeds, sets security headers, parses JSON, mounts routers, serves media/static frontend files, handles 404s and errors. |
+| `backend/src/app.ts:14` | Runs the baseline migration and seed, then builds the Express app, sets security headers, parses JSON, mounts routers, serves media/static frontend files, and handles 404s and errors. |
 | `backend/src/config/env.ts:1` | Reads and validates runtime environment configuration such as port, trust proxy, and admin path. |
 | `backend/src/db/client.ts:11` | Creates data/media directories, opens SQLite with WAL and foreign keys, exports the Drizzle client and transaction helper. |
 | `backend/src/db/schema.ts:3` | Defines all database tables, including separate users/user sessions, notifications, and week progress alongside admin and course data. |
 | `backend/src/db/migrate.ts:1` | Standalone migration command. |
-| `backend/src/db/seed.ts:16` | Idempotently seeds settings, first admin, sample FAQs, payment methods, courses, and cohorts. |
-| `backend/src/db/importSqlite.ts:17` | Imports data and files from a legacy SQLite database into an empty target database. |
+| `backend/src/db/seed.ts:21` | Idempotently seeds settings, first admin, sample FAQs, payment methods, draft sample courses, cohorts, course content, and cohort weeks. |
+| `backend/src/db/importSqlite.ts:1` | Explicitly rejects legacy SQLite imports after the normalized schema reset; start with a fresh database and seed. |
 | `backend/src/middleware/adminSession.ts:24` | Creates, validates, and revokes sessions. Stores only hashed session tokens and sets the `sid` cookie. |
 | `backend/src/middleware/userSession.ts` | Creates, validates, and revokes student sessions. Stores only hashed tokens, sets the separate `uid` cookie, and expires sessions after five days. |
-| `backend/src/middleware/csrf.ts:3` | Requires `X-Requested-With: spark` for admin and student state-changing requests. |
+| `backend/src/middleware/csrf.ts:3` | Requires `X-Requested-With: spark` for admin and student-account mutations. Public enrollment does not use this middleware. |
 | `backend/src/middleware/rateLimit.ts:3` | In-memory per-process request throttling for enrollment, status lookup, contact, and admin/student authentication endpoints. |
 | `backend/src/middleware/errorHandler.ts:5` | Final JSON error handler. Logs errors and masks unexpected 500s. |
 | `backend/src/lib/password.ts:3` | Scrypt password hashing, timing-safe verification, dummy hash comparison, and password policy checks. |
 | `backend/src/lib/session.ts` | Shared token hashing, cookie reading, and cookie serialization for admin and student sessions. |
 | `backend/src/lib/notifications.ts` | Creates in-app notifications for account-linked enrollment events. |
-| `backend/src/lib/courseContent.ts` | Normalizes course week IDs for progress tracking and editable course content. |
+| `backend/src/lib/courseContent.ts` | Small week-ID normalization helper used by course content parsing. |
 | `backend/src/lib/totp.ts:5` | TOTP secret generation and code verification with a small time window. |
 | `backend/src/lib/validation.ts:1` | Text trimming, phone normalization, and JSON-list parsing helpers. |
 | `backend/src/lib/fileValidation.ts:1` | Magic-byte file type detection for images and PDFs. |
 | `backend/src/lib/storage.ts:15` | Stores private receipts with restricted permissions and manages public media files. |
 | `backend/src/lib/courseQueries.ts:8` | Course availability, pricing, cohort lookup, and React-facing course transforms. |
+| `backend/src/repositories/courseContent.ts` | Normalized course content reads/writes, cohort week sync, progress views, progress remapping on cohort moves, and blocking removal of weeks with progress. |
 | `backend/src/repositories/*` | Small query helpers for audit logs, course lookup, cohort seat counts, enrollment duplicates, and settings. |
 | `backend/src/routes/public/enrollments.ts:25` | Student-authenticated enrollment submission with validation, duplicate checks, capacity checks, receipt storage, account identity snapshots, and enrollment creation. |
 | `backend/src/routes/account.ts` | Student registration/login, profile/password, scoped enrollments/progress, and notification APIs. |
@@ -180,10 +181,15 @@ Key files: `frontend/src/pages/admin/AdminEnrollments.tsx`, `frontend/src/pages/
 | `users` | Student accounts with unique lowercase email, password hash, full name, and phone. |
 | `user_sessions` | Opaque student sessions with expiry and IP metadata, separate from admin sessions. |
 | `notifications` | In-app per-user notifications with title, body, optional link, and read timestamp. |
-| `courses` | Course catalog content, pricing, status, language, structured content, and metadata. |
-| `cohorts` | Course offerings with dates, seats, price, schedule, and open/closed state. |
-| `enrollments` | Student applications with nullable account links, identity snapshots, references, receipt info, status, review notes, and admin decisions. |
-| `week_progress` | Completed course weeks per enrollment, unique by enrollment and week ID. |
+| `courses` | Course catalog metadata, status, language, and normalized content. Pricing, seats, schedule, and deadline live on cohorts. |
+| `cohorts` | Course offerings with dates, deadline, seats, price, schedule, and open/closed state. |
+| `course_weeks` | Reusable week keys and titles for a course. |
+| `course_week_topics` | Ordered topics belonging to a course week. |
+| `course_content_items` | Ordered outcomes, requirements, audience notes, and skills for a course. |
+| `course_instructors` | Mentor profiles assigned to teach a course. |
+| `cohort_weeks` | Per-cohort week instances with optional start/end/unlock dates. |
+| `enrollments` | Student applications with required course and cohort, a signed-in student account link that is nulled if the account is removed, identity snapshots, references, receipt info, status, review notes, and admin decisions. |
+| `week_progress` | Completed cohort weeks per enrollment, unique by enrollment and cohort week. |
 | `mentors` | Public mentor profiles. |
 | `faqs` | Public FAQ entries. |
 | `paymentMethods` | Public payment instructions. |
@@ -199,7 +205,7 @@ Key files: `frontend/src/pages/admin/AdminEnrollments.tsx`, `frontend/src/pages/
 | Component | Responsibility |
 |---|---|
 | `frontend/src/main.tsx:5` | React root. Renders `App` in `StrictMode`. |
-| `frontend/src/app/App.tsx:66` | Defines public, student-account, and admin route trees. Admin and account pages are lazy-loaded; admin routes are guarded; public pages share the site layout. |
+| `frontend/src/app/App.tsx:101` | Defines public, student-account, and admin route trees. Admin and account pages are lazy-loaded; admin routes are guarded; public pages share the site layout. |
 | `frontend/src/lib/api.ts:39` | Public API client. Handles base URL, JSON errors, course/cohort/site/enrollment/contact calls. |
 | `frontend/src/lib/accountApi.ts` | Student account API client. Sends credentials and CSRF header, normalizes errors, handles 401 redirects, and calls profile/enrollment/progress/notification endpoints. |
 | `frontend/src/lib/adminApi.ts:132` | Admin API client. Sends credentials and CSRF header, handles 401 redirects, validation issues, and both React-admin and legacy admin endpoints. |
@@ -240,14 +246,14 @@ Key files: `frontend/src/pages/admin/AdminEnrollments.tsx`, `frontend/src/pages/
 
 | Component | Responsibility |
 |---|---|
-| `CourseDetail` | Loads course and cohort data, merges cohort pricing/date/seats, and composes the detail page. |
+| `CourseDetail` | Loads course and cohort data, merges cohort pricing/dates/seats/deadline, and composes the detail page. |
 | `CourseHeader` | Breadcrumb, title, metadata, and cohort status. |
-| `CourseEnrollmentCard` | Displays price, seats, start date, and enrollment CTA. |
+| `CourseEnrollmentCard` | Displays price, seats, start date, deadline, and enrollment CTA from the next cohort. |
 | `LearningOutcomes` | Displays course objectives. |
 | `CourseFormat` | Displays duration, sessions, labs, platform, and language. |
 | `CourseSyllabus` | Displays course modules/topics. |
 | `CourseAudience` | Displays audience and prerequisites. |
-| `CourseInstructors` | Displays instructor/card information. |
+| `CourseInstructors` | Displays mentor profiles assigned as course instructors. |
 | `RelatedCourses` | Shows other courses. |
 | `CourseLanguageBadge` | Displays course language. |
 
@@ -269,7 +275,7 @@ Key files: `frontend/src/pages/admin/AdminEnrollments.tsx`, `frontend/src/pages/
 | `AccountLayout` | Account shell with navigation, profile summary, and sign-out. |
 | `AccountAuth` | Shared login/registration form with validation and safe `next` redirect. |
 | `AccountDashboard` | Lists the student's enrollments, progress, and unread notification count. |
-| `AccountEnrollmentDetail` | Shows enrollment status, course weeks, access instructions, and progress toggles. |
+| `AccountEnrollmentDetail` | Shows enrollment status, cohort weeks, access instructions, and self-reported progress toggles gated by week unlock time. |
 | `AccountNotifications` | Lists notifications and supports marking one or all as read. |
 | `AccountProfile` | Edits name/phone and changes password; email is read-only. |
 
@@ -287,7 +293,7 @@ Key files: `frontend/src/pages/admin/AdminEnrollments.tsx`, `frontend/src/pages/
 | `AdminCohorts` | Cohort list with open/close, edit, delete, export, and enrollment links. |
 | `CohortDialog` | Cohort create/edit form with validation. |
 | `AdminCourses` | Course list with publish/unpublish/archive/restore/delete actions and language filtering. |
-| `AdminCourseEditor` | Course create/edit form, including metadata, images, and raw structured JSON content. |
+| `AdminCourseEditor` | Course create/edit form for metadata, images, structured content, and mentor-based instructor selection. |
 | `AdminManagement` | Website settings, mentors, FAQs, payment methods, messages, security, and audit sections. |
 
 ---
@@ -355,7 +361,7 @@ The backend uses several security controls:
 - Passwords are hashed with scrypt.
 - Student passwords require at least 10 characters with lowercase, uppercase, and a number.
 - TOTP is optional for admins.
-- Admin and student state changes require `X-Requested-With: spark`.
+- Admin and student-account mutations require `X-Requested-With: spark`; public `POST /api/enroll` does not.
 - Rate limits protect enrollment, status lookup, contact, student registration/login, password changes, and admin login endpoints.
 - Uploaded files are checked by magic bytes, not just client-provided MIME type.
 - Private receipts are stored outside public media under `DATA_DIR/receipts`.
@@ -399,10 +405,10 @@ The admin path provides URL obscurity. Actual authorization is enforced by backe
 - `npm run build` — compile TypeScript to `dist/`.
 - `npm start` — run compiled backend.
 - `npm test` — run backend integration tests.
-- `npm run db:generate` — generate Drizzle migrations.
-- `npm run db:migrate` — run migrations.
-- `npm run db:import` — import from a legacy SQLite database.
-- `npm run seed` — seed default data.
+- `npm run db:generate` — generate Drizzle migrations from schema changes; the checked-in baseline migration represents the normalized schema.
+- `npm run db:migrate` — apply migrations. Startup also runs this automatically.
+- `npm run db:import` — retained for command compatibility but rejects legacy SQLite databases after the schema reset; use a fresh database instead.
+- `npm run seed` — seed default settings and draft sample course/cohort content.
 
 ## Frontend
 
@@ -420,12 +426,12 @@ The admin path provides URL obscurity. Actual authorization is enforced by backe
 - There are two API generations in use. The React frontend uses `/api/app/*` for most course/cohort/enrollment workflows, while some management features still use `/api/admin/*`.
 - Public enrollment status uses `pending | approved | rejected`; admin enrollment UI uses `pending | verified | rejected`. The admin API maps `verified` to the stored `approved` value.
 - “Reject” in the React admin enrollment dialog permanently deletes the enrollment after confirmation, rather than saving a rejected row.
-- Legacy admin approval checks course-level seats, while React admin approval checks cohort-level capacity.
-- Students must have an account to enroll; enrollment rows store the account link plus an identity snapshot so historical enrollments remain readable if the account is removed.
+- Both admin approval paths check capacity on the enrollment's cohort.
+- Students must have an account to enroll; enrollment rows store required course and cohort IDs, the signed-in account link, and an identity snapshot. The DB account link uses `ON DELETE SET NULL` so historical enrollments remain readable if the account is removed.
 - Manual admin enrollment requires an existing student account email and uses that account's name and phone.
-- Week progress is available only after approval and only for week IDs present in the course content. Missing week IDs are normalized, and admin course content with duplicate week IDs is rejected.
+- Week progress is available only after approval, only for weeks in the enrollment's cohort, and only after that cohort week's `unlockAt` time. Cohort weeks are synced from course weeks, and removing a week with progress is blocked. Course completion is derived when every cohort week is completed.
 - In-app notifications are generated for enrollment submission, approval, rejection/removal, manual approval, and cohort moves. There is no email, SMS, or push delivery.
-- Email verification and password reset are not implemented yet, and the API contract refactor is deferred.
+- Email verification and password reset are not implemented yet. Shared frontend API types live in `frontend/src/types/apiContract.ts` and mirror the cohort-based course contract.
 - Public enrollment status lookup by reference and phone remains available for now.
 - No background workers, queues, cron jobs, email/SMS sending, Telegram Bot API calls, or payment gateway calls were found in the current source.
 - Contact messages are stored locally in SQLite.
