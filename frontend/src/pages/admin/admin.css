@@ -92,6 +92,18 @@
   gap: var(--space-xs);
 }
 
+.admin-instructor-picker {
+  border: 1px solid var(--border);
+  border-radius: var(--border-radius);
+  padding: var(--space-sm);
+}
+
+.admin-checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
 .admin-login__form button {
   margin-top: var(--space-sm);
 }

@@ -12,6 +12,7 @@ export interface Week {
 }
 
 export interface Instructor {
+  id: number;
   name: string;
   role: string;
   bio: string;
@@ -37,6 +38,7 @@ export interface CourseNextCohort {
   seatsLeft: number;
   totalSeats: number;
   schedule: string | null;
+  deadline?: string | null;
 }
 
 export interface ApiCourseCard {
@@ -52,9 +54,6 @@ export interface ApiCourseCard {
   skills: string[];
   nextCohort: CourseNextCohort | null;
   cover?: string | null;
-  priceEtb?: number;
-  discountPriceEtb?: number | null;
-  enrollmentOpen?: boolean;
 }
 
 export type CoursesResponse = ApiCourseCard[];
@@ -86,6 +85,7 @@ export interface Cohort {
   priceEtb: number | null;
   schedule: string | null;
   label: string | null;
+  deadline?: string | null;
 }
 
 export interface EnrollmentRequest {
@@ -146,6 +146,7 @@ export interface AdminCohort {
   courseSlug: string;
   label: string | null;
   startDate: string;
+  deadline?: string | null;
   totalSeats: number;
   priceEtb: number | null;
   schedule: string | null;
@@ -162,6 +163,7 @@ export interface AdminCohortInput {
   courseSlug: string;
   label?: string;
   startDate: string;
+  deadline?: string | null;
   totalSeats: number;
   priceEtb: number;
   schedule: string;
@@ -172,6 +174,7 @@ export interface AdminCohortUpdate {
   courseSlug?: string;
   label?: string | null;
   startDate?: string;
+  deadline?: string | null;
   totalSeats?: number;
   priceEtb?: number | null;
   schedule?: string | null;
@@ -201,6 +204,7 @@ export interface AdminSummary {
 export type AdminCourseStatus = CourseStatus;
 export type AdminCourseLevel = CourseLevel;
 export type AdminCourseContent = CourseContent;
+export type EditableCourseContent = Omit<CourseContent, "instructors">;
 
 export interface AdminCourseListItem {
   slug: string;
@@ -242,7 +246,8 @@ export interface AdminCourseInput {
   description: string;
   cover?: string | null;
   skills: string[];
-  content: AdminCourseContent;
+  content: EditableCourseContent;
+  instructorIds: number[];
   platform?: string | null;
   language: CourseLanguage;
   cohortsPerYear?: number | null;

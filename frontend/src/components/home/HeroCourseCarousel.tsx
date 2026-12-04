@@ -251,9 +251,7 @@ export function HeroCourseCarousel() {
             ? 0
             : -Math.sign(offset) * (distance === 1 ? 15 : 20);
           const shift = offset * shiftStep;
-          const price = course.discountPriceEtb ?? course.priceEtb ?? null;
-          const originalPrice = course.priceEtb ?? null;
-          const discounted = price !== null && originalPrice !== null && price < originalPrice;
+          const price = course.priceEtb ?? null;
           const enrollmentOpen = course.enrollmentOpen ?? false;
           return (
             <article
@@ -301,7 +299,6 @@ export function HeroCourseCarousel() {
                   </div>
                   <div className="hero-course-carousel__footer">
                     <p className="hero-course-carousel__price">
-                      {discounted && <del>{formatPrice(originalPrice)}</del>}
                       <strong>{price === null ? t("Price unavailable") : formatPrice(price)}</strong>
                     </p>
                     {isCenter && (enrollmentOpen ? (

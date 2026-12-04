@@ -18,7 +18,6 @@ export interface Course {
   labs: number;
   price: string;
   priceEtb?: number;
-  discountPriceEtb?: number | null;
   enrollmentOpen?: boolean;
   cover?: string | null;
   tag?: string;

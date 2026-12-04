@@ -4,6 +4,7 @@ import {
   AdminApiError,
   createCourse,
   getCourse,
+  listMentors,
   uploadImage,
   updateCourse,
   type AdminCourse,
@@ -13,6 +14,8 @@ import {
   type AdminCourseStatus,
   type CourseLanguage,
   type AdminValidationIssue,
+  type EditableCourseContent,
+  type LegacyMentor,
 } from "../../lib/adminApi";
 import { adminUrl } from "../../lib/adminPath";
 
@@ -31,12 +34,12 @@ interface EditorValues {
   tag: string;
   description: string;
   cover: string;
-  instructorPhoto: string;
+  instructorIds: number[];
   skills: string;
   content: string;
 }
 
-const templateContent: AdminCourseContent = {
+const templateContent: EditableCourseContent = {
   outcomes: [
     "Explain the legal and ethical boundaries of authorized security work.",
     "Identify common security risks and recommend practical mitigations.",
@@ -67,14 +70,16 @@ const templateContent: AdminCourseContent = {
     "You are new to cybersecurity and want a guided starting point.",
     "You are building a foundation before choosing a technical specialty.",
   ],
-  instructors: [
-    {
-      name: "Instructor Name",
-      role: "Lead instructor",
-      bio: "Guides the cohort through security fundamentals, responsible practice, and clear reporting.",
-    },
-  ],
 };
+
+function editableContent(content: AdminCourseContent): EditableCourseContent {
+  return {
+    outcomes: content.outcomes,
+    weeks: content.weeks,
+    requirements: content.requirements,
+    audience: content.audience,
+  };
+}
 
 function createInitialValues(): EditorValues {
   return {
@@ -92,7 +97,7 @@ function createInitialValues(): EditorValues {
     tag: "",
     description: "",
     cover: "",
-    instructorPhoto: "",
+    instructorIds: [],
     skills: "",
     content: JSON.stringify(templateContent, null, 2),
   };
@@ -115,13 +120,13 @@ function valuesFromCourse(course: AdminCourse): EditorValues {
     tag: course.tag ?? "",
     description: course.description,
     cover: course.cover ?? "",
-    instructorPhoto: course.content.instructors[0]?.photo ?? "",
+    instructorIds: course.content.instructors.map((instructor) => instructor.id),
     skills: course.skills.join(", "),
-    content: JSON.stringify(course.content, null, 2),
+    content: JSON.stringify(editableContent(course.content), null, 2),
   };
 }
 
-function parseContent(value: string): AdminCourseContent {
+function parseContent(value: string): EditableCourseContent {
   const parsed: unknown = JSON.parse(value);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error("Course content must be a JSON object.");
@@ -144,7 +149,8 @@ export function AdminCourseEditor({ isNew = false }: { isNew?: boolean }) {
   const [issues, setIssues] = useState<AdminValidationIssue[]>([]);
   const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
-  const [uploadingImage, setUploadingImage] = useState<"cover" | "instructorPhoto" | null>(null);
+  const [mentors, setMentors] = useState<LegacyMentor[]>([]);
+  const [uploadingImage, setUploadingImage] = useState<"cover" | null>(null);
   const dirty = isNew
     ? JSON.stringify(values) !== baseline
     : loadedSlug === slug && JSON.stringify(values) !== baseline;
@@ -152,6 +158,23 @@ export function AdminCourseEditor({ isNew = false }: { isNew?: boolean }) {
     loadErrorState && loadErrorState.slug === slug
       ? loadErrorState.message
       : "";
+
+  useEffect(() => {
+    let active = true;
+    listMentors()
+      .then((rows) => {
+        if (active) setMentors(rows);
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setPageError(
+            error instanceof Error ? error.message : "Could not load mentors.",
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (isNew || !slug) return;
@@ -195,10 +218,7 @@ export function AdminCourseEditor({ isNew = false }: { isNew?: boolean }) {
     setSuccess("");
   }
 
-  async function handleImageUpload(
-    field: "cover" | "instructorPhoto",
-    file: File | undefined,
-  ) {
+  async function handleImageUpload(field: "cover", file: File | undefined) {
     if (!file) return;
     setPageError("");
     setUploadingImage(field);
@@ -237,15 +257,9 @@ export function AdminCourseEditor({ isNew = false }: { isNew?: boolean }) {
     setIssues([]);
     setSuccess("");
 
-    let content: AdminCourseContent;
+    let content: EditableCourseContent;
     try {
       content = parseContent(values.content);
-      if (content.instructors[0]) {
-        content.instructors[0] = {
-          ...content.instructors[0],
-          photo: values.instructorPhoto.trim() || null,
-        };
-      }
     } catch (error) {
       setJsonError(error instanceof Error ? error.message : "Invalid JSON.");
       return;
@@ -270,6 +284,7 @@ export function AdminCourseEditor({ isNew = false }: { isNew?: boolean }) {
       cover: values.cover.trim() || null,
       skills: values.skills.split(",").map((skill) => skill.trim()).filter(Boolean),
       content,
+      instructorIds: values.instructorIds,
     };
 
     setSaving(true);
@@ -295,6 +310,7 @@ export function AdminCourseEditor({ isNew = false }: { isNew?: boolean }) {
           cover: payload.cover ?? null,
           skills: payload.skills,
           content: payload.content,
+          instructorIds: payload.instructorIds,
         });
         setSuccess("Course saved.");
         setBaseline(JSON.stringify(values));
@@ -425,23 +441,32 @@ export function AdminCourseEditor({ isNew = false }: { isNew?: boolean }) {
           {values.cover && (
             <img className="admin-course-image-preview" src={values.cover} alt="Course cover preview" />
           )}
-          <label className="admin-field">
-            Lead instructor photo URL
-            <input maxLength={500} type="text" inputMode="url" value={values.instructorPhoto} onChange={(event) => update("instructorPhoto", event.currentTarget.value)} placeholder="https://... or upload below" />
-            <small>Applies to the first instructor in the course content.</small>
-          </label>
-          <label className="admin-field">
-            Upload lead instructor photo
-            <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingImage !== null} onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              void handleImageUpload("instructorPhoto", file);
-            }} />
-            {uploadingImage === "instructorPhoto" && <small role="status">Uploading instructor photo...</small>}
-          </label>
-          {values.instructorPhoto && (
-            <img className="admin-course-image-preview admin-course-image-preview--instructor" src={values.instructorPhoto} alt="Lead instructor photo preview" />
-          )}
+          <fieldset className="admin-field admin-instructor-picker">
+            <legend>Course instructors</legend>
+            {mentors.length === 0 ? (
+              <small>Add mentors in the Mentors admin page before assigning them here.</small>
+            ) : (
+              mentors.map((mentor) => (
+                <label key={mentor.id} className="admin-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={values.instructorIds.includes(mentor.id)}
+                    onChange={(event) => {
+                      const checked = event.currentTarget.checked;
+                      update(
+                        "instructorIds",
+                        checked
+                          ? [...values.instructorIds, mentor.id]
+                          : values.instructorIds.filter((id) => id !== mentor.id),
+                      );
+                    }}
+                  />
+                  <span>{mentor.name} — {mentor.role}</span>
+                </label>
+              ))
+            )}
+            <small>Select the mentor profiles who teach this course.</small>
+          </fieldset>
         </div>
         <section className="admin-course-content">
           <div className="admin-course-content__heading">

@@ -10,8 +10,8 @@ import type { Course } from "../src/types/course";
 vi.mock("../src/hooks/useCourses", () => ({ useCourses: vi.fn() }));
 
 const courses: Course[] = [
-  { slug: "first-course", title: "First course", level: "Beginner", language: "en", duration: "2 weeks", sessions: 2, labs: 1, price: "100 ETB", priceEtb: 100, discountPriceEtb: 80, enrollmentOpen: true, cover: "/media/first.webp", description: "The first published course." },
-  { slug: "second-course", title: "Second course", level: "Intermediate", language: "om", duration: "3 weeks", sessions: 3, labs: 2, price: "200 ETB", priceEtb: 200, discountPriceEtb: null, enrollmentOpen: false, description: "The second published course." },
+  { slug: "first-course", title: "First course", level: "Beginner", language: "en", duration: "2 weeks", sessions: 2, labs: 1, price: "100 ETB", priceEtb: 100, enrollmentOpen: true, cover: "/media/first.webp", description: "The first published course." },
+  { slug: "second-course", title: "Second course", level: "Intermediate", language: "om", duration: "3 weeks", sessions: 3, labs: 2, price: "200 ETB", priceEtb: 200, enrollmentOpen: false, description: "The second published course." },
   { slug: "third-course", title: "Third course", level: "Advanced", language: "am", duration: "4 weeks", sessions: 4, labs: 3, price: "300 ETB", priceEtb: 300, enrollmentOpen: true, description: "The third published course." },
   { slug: "fourth-course", title: "Fourth course", level: "Beginner", language: "en", duration: "1 week", sessions: 1, labs: 1, price: "50 ETB", priceEtb: 50, enrollmentOpen: true, description: "The fourth published course." },
   { slug: "fifth-course", title: "Fifth course", level: "Intermediate", language: "om", duration: "5 weeks", sessions: 5, labs: 2, price: "250 ETB", priceEtb: 250, enrollmentOpen: true, description: "The fifth published course." },
@@ -98,8 +98,7 @@ describe("hero course carousel", () => {
     renderCarousel();
     expect(screen.getByAltText("First course course cover")).toBeTruthy();
     expect(screen.getByAltText("First course course cover").getAttribute("loading")).toBe("eager");
-    expect(screen.getByText("80 ETB")).toBeTruthy();
-    expect(screen.getByText("100 ETB").tagName).toBe("DEL");
+    expect(screen.getByText("100 ETB").tagName).toBe("STRONG");
     fireEvent.click(slide("Second course"));
     expect(screen.getByText("Closed")).toBeTruthy();
     expect(screen.getAllByText(">_").length).toBeGreaterThan(0);

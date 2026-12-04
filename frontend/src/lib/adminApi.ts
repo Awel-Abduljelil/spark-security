@@ -37,6 +37,7 @@ export type {
   AdminCourseStatus,
   AdminCourseUpdate,
   AdminEnrollment,
+  EditableCourseContent,
   AdminErrorResponse,
   AdminLoginRequest,
   AdminOkResponse,

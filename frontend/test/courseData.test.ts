@@ -28,6 +28,8 @@ describe("mapApiCourseCard", () => {
         label: "Cohort 1",
         priceEtb: 250,
         seatsLeft: 3,
+        totalSeats: 10,
+        schedule: "Saturday",
       },
     });
     expect(mapped.price).toBe("250 ETB");
@@ -41,6 +43,8 @@ describe("mapApiCourseCard", () => {
         label: null,
         priceEtb: null,
         seatsLeft: 0,
+        totalSeats: 10,
+        schedule: null,
       },
     });
     expect(mapped.price).toBe("Price unavailable");
@@ -74,10 +78,10 @@ const detail = {
   ...card,
   content: {
     outcomes: ["Explain X"],
-    weeks: [{ title: "Week 1", topics: ["Requests"] }],
+    weeks: [{ id: "week-1", title: "Week 1", topics: ["Requests"] }],
     requirements: ["None"],
     audience: ["Beginners"],
-    instructors: [{ name: "Ana", role: "Instructor", bio: "Bio" }],
+    instructors: [{ id: 1, name: "Ana", role: "Instructor", bio: "Bio" }],
   },
   platform: null,
   language: "en",
@@ -102,10 +106,10 @@ describe("mapApiCourseDetail", () => {
       language: "om",
       cohortsPerYear: 4,
       outcomes: ["Explain X"],
-      weeks: [{ title: "Week 1", topics: ["Requests"] }],
+      weeks: [{ id: "week-1", title: "Week 1", topics: ["Requests"] }],
       requirements: ["None"],
       audience: ["Beginners"],
-      instructors: [{ name: "Ana", role: "Instructor", bio: "Bio" }],
+      instructors: [{ id: 1, name: "Ana", role: "Instructor", bio: "Bio" }],
     });
   });
 

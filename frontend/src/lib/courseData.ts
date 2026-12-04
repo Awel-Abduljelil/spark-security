@@ -18,11 +18,10 @@ export function mapApiCourseCard(course: ApiCourseCard): Course {
     labs: course.labs,
     price,
     ...(course.cover ? { cover: course.cover } : {}),
-    ...(course.priceEtb !== undefined ? { priceEtb: course.priceEtb } : {}),
-    ...(course.discountPriceEtb !== undefined
-      ? { discountPriceEtb: course.discountPriceEtb }
+    ...(course.nextCohort?.priceEtb != null
+      ? { priceEtb: course.nextCohort.priceEtb }
       : {}),
-    enrollmentOpen: course.enrollmentOpen ?? Boolean(course.nextCohort),
+    enrollmentOpen: Boolean(course.nextCohort),
     ...(course.tag ? { tag: course.tag } : {}),
     description: course.description,
     skills: course.skills,
